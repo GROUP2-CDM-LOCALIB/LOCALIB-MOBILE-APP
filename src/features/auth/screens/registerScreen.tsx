@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -11,82 +12,53 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { AuthHeaderLayout } from '../components/authHeader';
-
-interface RegisterScreenProps {
-  onBackToSignIn?: () => void;
-  onContactDesk?: () => void;
-}
-
-// choces
-const INSTITUTES = ['Institute of Computing Studies'];
-const PROGRAMS = ['BS Secondary Education', 'BS Business Administration', 'BS Information Technology', 'BS Computer Engineering'];
-const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+import { RegisterScreenProps } from './register.constants';
+import { useRegisterForm } from './useRegisterForm';
 
 export function RegisterScreen({
   onBackToSignIn,
   onContactDesk,
 }: RegisterScreenProps) {
-    
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
-
-  // ---------STEP 1----------
-  const [lastName, setLastName] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [email, setEmail] = useState('');
-
-  // ---------STEP 2----------
-  const [studentNo, setStudentNo] = useState('');
-  const [institute, setInstitute] = useState('');
-  const [program, setProgram] = useState('');
-  const [yearLevel, setYearLevel] = useState('');
-
-  const [activeDropdown, setActiveDropdown] = useState<'institute' | 'program' | 'year' | null>(null);
-
-   // ---------STEP 3----------
-  const [studentIdFile, setStudentIdFile] = useState<string | null>(null);
-  const [ovrfFile, setOvrfFile] = useState<string | null>(null);
-  const [selfieWithIdFile, setSelfieWithIdFile] = useState<string | null>(null);
-
-  const handleBack = () => {
-    if (step === 1) {
-      onBackToSignIn?.(); 
-    } else if (step === 2) {
-      setStep(1);
-    } else if (step === 3) {
-      setStep(2);
-    } else if (step === 4) {
-      setStep(3);
-    }
-  };
-
-  const handleNext = () => {
-    if (step === 1) setStep(2);
-    else if (step === 2) setStep(3);
-    else if (step === 3) setStep(4);
-    else if (step === 4) setStep(5);
-  };
-
-  const getDropdownOptions = () => {
-    if (activeDropdown === 'institute') return INSTITUTES;
-    if (activeDropdown === 'program') return PROGRAMS;
-    if (activeDropdown === 'year') return YEAR_LEVELS;
-    return [];
-  };
-
-  const handleSelectOption = (value: string) => {
-    if (activeDropdown === 'institute') setInstitute(value);
-    if (activeDropdown === 'program') setProgram(value);
-    if (activeDropdown === 'year') setYearLevel(value);
-    setActiveDropdown(null); 
-  };
+  const {
+    step,
+    isSubmitting,
+    lastName,
+    setLastName,
+    firstName,
+    setFirstName,
+    email,
+    setEmail,
+    studentNo,
+    setStudentNo,
+    institute,
+    program,
+    yearLevel,
+    activeDropdown,
+    setActiveDropdown,
+    getDropdownOptions,
+    handleSelectOption,
+    studentIdFile,
+    selfieWithIdFile,
+    ovrfFile,
+    handlePickStudentId,
+    handleSnapSelfie,
+    handlePickOvrf,
+    otp,
+    setOtp,
+    handleOtpChange, // <-- Add this
+    otpInputRef,     // <-- Add this
+    focusOtpInput,
+    triggerSendOtp,
+    handleBack,
+    handleNext,
+  } = useRegisterForm({ onBackToSignIn });
 
   return (
     <AuthHeaderLayout>
       <View className="flex-1">
-
         <View className="w-10 h-1 bg-[#D6D1C7] rounded-full self-center -mt-3 mb-4" />
 
-        {/* ==========================STEP 1=============================== */}
+        {/* ========================== STEP 1 =============================== */}
         {step === 1 && (
           <Animated.View key="step1" entering={FadeIn.duration(300)} className="flex-1">
             <View className="items-center mb-8">
@@ -99,7 +71,6 @@ export function RegisterScreen({
             </View>
 
             <View className="mt-6 gap-5">
-
               <View className="bg-[#E9E4DC] rounded-[12px] px-4 py-3.5">
                 <TextInput
                   value={lastName}
@@ -134,16 +105,13 @@ export function RegisterScreen({
                   className="text-sm text-[#1E1C1A]"
                 />
               </View>
-
             </View>
-
           </Animated.View>
         )}
 
-        {/* ==========================STEP 2=============================== */}
+        {/* ========================== STEP 2 =============================== */}
         {step === 2 && (
           <Animated.View key="step2" entering={FadeIn.duration(300)} className="flex-1">
-
             <View className="items-center mb-8">
               <Text className="text-[26px] font-poppins-bold text-[#1E1C1A]">
                 Registration
@@ -154,7 +122,6 @@ export function RegisterScreen({
             </View>
 
             <View className="mt-6 gap-6">
-              
               <View className="bg-[#E9E4DC] rounded-[12px] px-4 py-3.5">
                 <TextInput
                   value={studentNo}
@@ -166,25 +133,23 @@ export function RegisterScreen({
                 />
               </View>
 
-              
               <TouchableOpacity
                 onPress={() => setActiveDropdown('institute')}
                 activeOpacity={0.8}
-                className="bg-[#E9E4DC] rounded-[12px] px-4 py-5 flex-row items-center justify-center relative">
-
-                    <Text className={`text-sm ${institute ? 'text-[#1E1C1A]' : 'text-[#8C867E]'}`}>
-                        {institute || 'Institute'}
-                    </Text>
-                    <Ionicons
-                    name="chevron-down"
-                    size={18}
-                    color="#7A756D"
-                    style={{ position: 'absolute', right: 16 }}/>
-
+                className="bg-[#E9E4DC] rounded-[12px] px-4 py-5 flex-row items-center justify-center relative"
+              >
+                <Text className={`text-sm ${institute ? 'text-[#1E1C1A]' : 'text-[#8C867E]'}`}>
+                  {institute || 'Institute'}
+                </Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={18}
+                  color="#7A756D"
+                  style={{ position: 'absolute', right: 16 }}
+                />
               </TouchableOpacity>
 
-              
-              <TouchableOpacity 
+              <TouchableOpacity
                 onPress={() => setActiveDropdown('program')}
                 activeOpacity={0.8}
                 className="bg-[#E9E4DC] rounded-[12px] px-4 py-5 flex-row items-center justify-center relative"
@@ -219,10 +184,9 @@ export function RegisterScreen({
           </Animated.View>
         )}
 
-        {/* ==========================STEP 3=============================== */}
+        {/* ========================== STEP 3 =============================== */}
         {step === 3 && (
           <Animated.View key="step3" entering={FadeIn.duration(300)} className="flex-1">
-
             <View className="items-center mb-8">
               <Text className="text-[26px] font-poppins-bold text-[#1E1C1A]">
                 Registration
@@ -245,14 +209,14 @@ export function RegisterScreen({
                     <Text className="text-[13px] font-poppins-bold text-[#1E1C1A]">
                       Upload Student ID
                     </Text>
-                    <Text className="text-[10px] text-[#7A756D]">
-                      Latest ID Card (Max 5MB)
+                    <Text numberOfLines={1} className="text-[10px] text-[#7A756D]">
+                      {studentIdFile ? studentIdFile.name : 'Latest ID Card (Max 5MB)'}
                     </Text>
                   </View>
                 </View>
 
                 <TouchableOpacity
-                  onPress={() => setStudentIdFile('student_id.jpg')}
+                  onPress={handlePickStudentId}
                   activeOpacity={0.8}
                   className="bg-[#FAF9F5] px-3 py-1.5 rounded-full flex-row items-center"
                 >
@@ -276,14 +240,14 @@ export function RegisterScreen({
                     <Text className="text-[13px] font-poppins-bold text-[#1E1C1A]">
                       Selfie with Student ID
                     </Text>
-                    <Text className="text-[10px] text-[#7A756D]">
-                      Clear photo holding your ID
+                    <Text numberOfLines={1} className="text-[10px] text-[#7A756D]">
+                      {selfieWithIdFile ? selfieWithIdFile.name : 'Clear photo holding your ID'}
                     </Text>
                   </View>
                 </View>
 
                 <TouchableOpacity
-                  onPress={() => setSelfieWithIdFile('selfie_id.jpg')}
+                  onPress={handleSnapSelfie}
                   activeOpacity={0.8}
                   className="bg-[#FAF9F5] px-3 py-1.5 rounded-full flex-row items-center"
                 >
@@ -307,14 +271,14 @@ export function RegisterScreen({
                     <Text className="text-[13px] font-poppins-bold text-[#1E1C1A]">
                       Upload OVRF
                     </Text>
-                    <Text className="text-[10px] text-[#7A756D]">
-                      Certificate of Registration
+                    <Text numberOfLines={1} className="text-[10px] text-[#7A756D]">
+                      {ovrfFile ? ovrfFile.name : 'Certificate of Registration'}
                     </Text>
                   </View>
                 </View>
 
                 <TouchableOpacity
-                  onPress={() => setOvrfFile('ovrf_2026.pdf')}
+                  onPress={handlePickOvrf}
                   activeOpacity={0.8}
                   className="bg-[#FAF9F5] px-3 py-1.5 rounded-full flex-row items-center"
                 >
@@ -329,51 +293,112 @@ export function RegisterScreen({
                 </TouchableOpacity>
               </View>
             </ScrollView>
-
           </Animated.View>
         )}
 
-        {/*===========================STEP 4=============================== */}
+        {/* ========================== STEP 4 =============================== */}
+{/* ========================== STEP 4 (OTP) =============================== */}
         {step === 4 && (
-          <Animated.View key="step3" entering={FadeIn.duration(300)} className="flex-1">
-            <View className="items-center mb-8">
-              <Text className="text-[26px] font-poppins-bold text-[#1E1C1A]">
-                Verification
-              </Text>
-              <Text className="text-[12px] text-center font-poppins-medium text-[#7A756D]">
-                One-Time Password was sent to your email. Please check your inbox and enter the OTP below.
-              </Text>
-            </View>
-            <View className="mt-6 gap-5">
-              <View className="bg-[#E9E4DC] rounded-[12px] px-4 py-3.5">
-                <TextInput
-                  placeholder="Enter OTP"
-                  placeholderTextColor="#8C867E"
-                  keyboardType="numeric"
-                  textAlign="center"
-                  className="text-sm text-[#1E1C1A]"
-                />
+          <Animated.View key="step4" entering={FadeIn.duration(300)} className="flex-1 items-center pt-2">
+            {/* Concentric Badge matching the reference image in LocaLib colors */}
+            <View className="w-20 h-20 rounded-full bg-[#4A3E20]/15 items-center justify-center mb-4">
+              <View className="w-14 h-14 rounded-full bg-[#4A3E20]/25 items-center justify-center">
+                <View className="w-9 h-9 rounded-full bg-[#4A3E20] items-center justify-center">
+                  <Text className="text-[10px] font-poppins-bold text-[#FAF9F5] tracking-wider">
+                    OTP
+                  </Text>
+                </View>
               </View>
+            </View>
 
+            {/* Title & Email Subtitle */}
+            <Text className="text-[24px] font-poppins-bold text-[#1E1C1A] text-center">
+              Verify OTP
+            </Text>
+            <Text className="text-[12px] text-center font-poppins-medium text-[#7A756D] mt-1 px-4">
+              Enter the 6-digit code sent to{' '}
+              <Text className="font-poppins-semibold text-[#1E1C1A]">{email}</Text>
+            </Text>
+
+            {/* 6-Digit Box Container */}
+            <Pressable
+              onPress={focusOtpInput}
+              className="flex-row justify-between w-full mt-7 px-1 gap-2"
+            >
+              {[0, 1, 2, 3, 4, 5].map((index) => {
+                const digit = otp[index] || '';
+                const isCurrentBox = otp.length === index;
+
+                return (
+                  <View
+                    key={index}
+                    className={`flex-1 h-14 rounded-[12px] items-center justify-center border-[1.5px] ${
+                      digit
+                        ? 'bg-[#EFECE6] border-[#4A3E20]'
+                        : isCurrentBox
+                        ? 'bg-[#FAF9F5] border-[#4A3E20]'
+                        : 'bg-[#E9E4DC] border-[#D6D1C7]'
+                    }`}
+                  >
+                    <Text className="text-[18px] font-poppins-bold text-[#1E1C1A]">
+                      {digit}
+                    </Text>
+                  </View>
+                );
+              })}
+            </Pressable>
+
+            {/* Hidden Input that captures typing, autofill, and paste */}
+            <TextInput
+              ref={otpInputRef}
+              value={otp}
+              onChangeText={handleOtpChange}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              maxLength={6}
+              autoFocus
+              className="opacity-0 absolute w-1 h-1"
+            />
+
+            {/* Inline Resend Link */}
+            <View className="flex-row items-center justify-center mt-5">
+              <Text className="text-[12px] font-poppins-medium text-[#7A756D]">
+                Didn't receive code?{' '}
+              </Text>
               <TouchableOpacity
-                onPress={() => console.log('Resend OTP')}
-                activeOpacity={0.8}
-                className="items-center mt-2"
+                onPress={triggerSendOtp}
+                disabled={isSubmitting}
+                activeOpacity={0.7}
               >
-                <Text className="text-[12px] font-poppins-semibold text-[#4A3E20] underline">
-                  Resend OTP
+                <Text className="text-[12px] font-poppins-bold text-[#4A3E20] underline">
+                  {isSubmitting ? 'Sending...' : 'Resend OTP'}
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {/* Full-Width Verify Button (like the reference image) */}
+            <TouchableOpacity
+              onPress={handleNext}
+              disabled={isSubmitting || otp.length < 6}
+              activeOpacity={0.85}
+              className={`w-full rounded-full py-3.5 items-center mt-7 ${
+                otp.length === 6 ? 'bg-[#4A3E20]' : 'bg-[#4A3E20]/50'
+              }`}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text className="text-white text-[13px] font-poppins-semibold">
+                  Verify OTP
+                </Text>
+              )}
+            </TouchableOpacity>
           </Animated.View>
         )}
 
-
-
-        {/* ==========================CMPLETE=============================== */}     
+        {/* ========================== COMPLETE =============================== */}
         {step === 5 && (
-          <Animated.View key="step4" entering={FadeIn.duration(350)} className="flex-1 items-center pt-4">
-
+          <Animated.View key="step5" entering={FadeIn.duration(350)} className="flex-1 items-center pt-4">
             <View className="w-16 h-16 rounded-full border-2 border-[#4A3E20] items-center justify-center mb-4">
               <Ionicons name="checkmark" size={34} color="#4A3E20" />
             </View>
@@ -383,7 +408,7 @@ export function RegisterScreen({
             </Text>
 
             <Text className="text-xs text-[#7A756D] text-center mt-2.5 px-4 leading-5">
-              Wait for the approval of your registration. We will contact you through your proivded email.
+              Wait for the approval of your registration. We will contact you through your provided email.
             </Text>
 
             <View className="flex-row items-center bg-[#EFECE6] px-5 py-2.5 rounded-full mt-5">
@@ -414,80 +439,81 @@ export function RegisterScreen({
           </Animated.View>
         )}
 
-        {/* ==========================BOTTOM NAV=============================== */}
+        {/* ========================== BOTTOM NAV =============================== */}
         {step < 5 && (
-            <View className="flex-row items-center justify-between mt-auto pt-4">
+          <View className="flex-row items-center justify-between mt-auto pt-4">
+            <TouchableOpacity
+              onPress={handleBack}
+              disabled={isSubmitting}
+              activeOpacity={0.8}
+              className="w-12 h-12 rounded-full bg-[#D8C77A] items-center justify-center"
+            >
+              <Ionicons name="chevron-back" size={22} color="#1E1C1A" />
+            </TouchableOpacity>
 
-                <TouchableOpacity // BACK BUTTON
-                    onPress={handleBack}
-                    activeOpacity={0.8}
-                    className="w-12 h-12 rounded-full bg-[#D8C77A] items-center justify-center">
-                    <Ionicons name="chevron-back" size={22} color="#1E1C1A" />
-                </TouchableOpacity>
-
-                
-                <View className="flex-row items-center gap-1.5">
-                    {[1, 2, 3].map((dotNumber) => ( // 3DOTS
-
-                    <View
-                        key={dotNumber}
-                        className={`h-1.5 rounded-full ${
-                            step === dotNumber
-                            ? 'w-6 bg-[#4A3E20]'
-                            : 'w-1.5 bg-[#D6D1C7]'
-                        }`}
-                    />
-                    ))}
-                </View>
-
-                <TouchableOpacity // NEXT BUTTON
-                    onPress={handleNext}
-                    activeOpacity={0.85}
-                    className="w-12 h-12 rounded-full bg-[#4A3E20] items-center justify-center"
-                    >
-                    <Ionicons
-                        name={step === 3 ? 'checkmark' : 'chevron-forward'}
-                        size={22}
-                        color="#FFFFFF"
-                    />
-                </TouchableOpacity>
-
+            <View className="flex-row items-center gap-1.5">
+              {[1, 2, 3, 4].map((dotNumber) => (
+                <View
+                  key={dotNumber}
+                  className={`h-1.5 rounded-full ${
+                    step === dotNumber
+                      ? 'w-6 bg-[#4A3E20]'
+                      : 'w-1.5 bg-[#D6D1C7]'
+                  }`}
+                />
+              ))}
             </View>
-        )}
 
+            <TouchableOpacity
+              onPress={handleNext}
+              disabled={isSubmitting}
+              activeOpacity={0.85}
+              className="w-12 h-12 rounded-full bg-[#4A3E20] items-center justify-center"
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons
+                  name={step === 4 ? 'checkmark' : 'chevron-forward'}
+                  size={22}
+                  color="#FFFFFF"
+                />
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
-      {/* =========================DROPDOWN================================= */}
+      {/* ========================= DROPDOWN ================================= */}
       <Modal
         visible={activeDropdown !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setActiveDropdown(null)}>
-
-            <Pressable
-                onPress={() => setActiveDropdown(null)}
-                className="flex-1 bg-black/40 justify-center px-8">
-
-                <View className="bg-[#FAF9F5] rounded-2xl p-4 shadow-lg">
-                    <Text className="text-sm font-poppins-bold text-[#1E1C1A] mb-2 text-center">
-                    Select an Option
-                    </Text>
-                    <ScrollView className="max-h-60">
-                        {getDropdownOptions().map((option) => (
-                            <TouchableOpacity
-                                key={option}
-                                onPress={() => handleSelectOption(option)}
-                                className="py-3 border-b border-[#E9E4DC]">
-
-                                <Text className="text-sm text-[#1E1C1A] text-center">
-                                    {option}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
-                    </ScrollView>
-                </View>
-            </Pressable>
-
+        onRequestClose={() => setActiveDropdown(null)}
+      >
+        <Pressable
+          onPress={() => setActiveDropdown(null)}
+          className="flex-1 bg-black/40 justify-center px-8"
+        >
+          <View className="bg-[#FAF9F5] rounded-2xl p-4 shadow-lg">
+            <Text className="text-sm font-poppins-bold text-[#1E1C1A] mb-2 text-center">
+              Select an Option
+            </Text>
+            <ScrollView className="max-h-60">
+              {getDropdownOptions().map((option) => (
+                <TouchableOpacity
+                  key={option}
+                  onPress={() => handleSelectOption(option)}
+                  className="py-3 border-b border-[#E9E4DC]"
+                >
+                  <Text className="text-sm text-[#1E1C1A] text-center">
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </Pressable>
       </Modal>
     </AuthHeaderLayout>
   );

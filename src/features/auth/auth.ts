@@ -18,7 +18,7 @@ type LoginSubmitParams = {
   studentNo: string;
   password: string;
   setError: Dispatch<SetStateAction<AuthErrorType | null>>;
-  onSuccess?: (token: string) => void; // Added callback for success
+  onSuccess?: (token: string) => void;
 };
 
 export async function logIn({
@@ -32,26 +32,24 @@ export async function logIn({
 
   if (!trimmedStudentNo || !password) {
     setError(AuthError.MISSING_CREDENTIALS);
-    return;
+    return; 
   }
 
-  // NOTE: If students don't type an '@', append your school's domain here:
-  // const emailToVerify = `${trimmedStudentNo}@yourschool.edu`;
-  const emailToVerify = trimmedStudentNo; 
+  const emailToVerify = `${trimmedStudentNo}@localib.ong`;
+
 
   try {
-    // 1. Firebase verifies the credentials here
+
     const userCredential = await signInWithEmailAndPassword(
       auth,
       emailToVerify,
       password
     );
 
-    // 2. Get the Firebase ID Token
     const token = await userCredential.user.getIdToken();
     console.log("User verified! Token:", token);
 
-    // 3. Tell SignInScreen that login worked and pass the token
+
     if (onSuccess) {
       onSuccess(token);
     }

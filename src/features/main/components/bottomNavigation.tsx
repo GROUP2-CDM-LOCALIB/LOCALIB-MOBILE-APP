@@ -11,6 +11,7 @@ interface BottomNavProps {
   showFloatingButton?: boolean;
 }
 
+
 const NAV_ITEMS: {
   name: MainTab;
   activeIcon: keyof typeof Ionicons.glyphMap;
@@ -35,8 +36,8 @@ export function BottomNavigation({
         <TouchableOpacity
           onPress={onAiPress}
           activeOpacity={0.85}
-          className="absolute -top-20 right-5 w-14 h-14 rounded-full bg-[#6E5C2E] items-center justify-center shadow-lg">
-            <Ionicons name="sparkles-outline" size={24} color="#fff" />
+          className="absolute -top-20 right-5 w-14 h-14 rounded-full bg-[#1A1817] items-center justify-center shadow-lg">
+            <Ionicons name="sparkles-outline" size={24} color="#CFA65E" />
         </TouchableOpacity>
       )}
 
@@ -54,7 +55,7 @@ export function BottomNavigation({
                 <Ionicons
                     name={isActive ? item.activeIcon : item.inactiveIcon}
                     size={24}
-                    color={isActive ? '#5A4A28' : '#8C867E'} />
+                    color={isActive ? '#1A1817' : '#8C867E'} />
 
                 <Text
                         className={`text-xs mt-1 ${
