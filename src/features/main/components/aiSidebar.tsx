@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -12,26 +12,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import LocalibLogo from '../../../../assets/3.svg';
+import type { AiConversationSidebarProps } from '../types/aiAssistant';
 
 const DRAWER_WIDTH = Math.min(Dimensions.get('window').width * 0.82, 320);
-
-export interface AiConversationSummary {
-  conversationId: string;
-  title: string;
-  lastMessage?: string;
-  updatedAt?: string;
-}
-
-interface AiConversationSidebarProps {
-  visible: boolean;
-  onClose: () => void;
-  conversations: AiConversationSummary[];
-  activeConversationId: string | null;
-  isLoading?: boolean;
-  onSelectConversation: (conversationId: string) => void;
-  onNewConversation: () => void;
-  onDeleteConversation: (conversationId: string) => void;
-}
 
 function formatShortDate(iso?: string): string {
   if (!iso) return '';
@@ -50,7 +33,7 @@ export function AiConversationSidebar({
   onNewConversation,
   onDeleteConversation,
 }: AiConversationSidebarProps) {
-  const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
+  const [slideAnim] = useState(() => new Animated.Value(-DRAWER_WIDTH));
 
   useEffect(() => {
     if (visible) {

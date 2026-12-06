@@ -1,8 +1,9 @@
 import "./global.css";
-import React, { useState, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { BackHandler, Platform, ToastAndroid } from 'react-native';
 import { LoadScreen } from './src/features/auth/screens/startScreen';
 import { SignInScreen } from './src/features/auth/screens/signInScreen';
+import { ForgotPasswordScreen } from './src/features/auth/screens/forgotPasswordScreen';
 import { RegisterScreen } from './src/features/auth/screens/registerScreen'; 
 import { DashboardScreen } from './src/features/main/screens/dashboardScreen';
 import { SearchScreen } from './src/features/main/screens/searchScreen';
@@ -25,62 +26,103 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { auth } from "./src/lib/firebase";
-import { ReadingScreen, ReadableBookItem } from './src/features/main/screens/readingScreen';
+import { ReadingScreen } from './src/features/main/screens/readingScreen';
+import type { ReadableBookItem } from './src/features/main/types/bookDetails';
 import { ProfileScreen } from './src/features/main/screens/profileScreen';
 import { ReadTabScreen } from './src/features/main/screens/currentReadScreen';
-import { SidebarRoute, FontScale } from './src/features/main/components/sideBar';
+import { SidebarRoute } from './src/features/main/components/sideBar';
 import { clearApiCache } from './src/features/main/api';
 import { ProfileSettingScreen } from './src/features/main/screens/profileSetting';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 SplashScreen.preventAutoHideAsync();
 
-const PREFS_STORAGE_KEY = '@localib_user_preferences';
+type AppScreen =
+  | 'start'
+  | 'signIn'
+  | 'forgotPassword'
+  | 'register'
+  | 'dashboard'
+  | 'search'
+  | 'category'
+  | 'bookDetails'
+  | 'reading'
+  | 'ai'
+  | 'profile'
+  | 'profileSettings'
+  | 'readTab';
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [currentScreen, setCurrentScreen] = useState<
-    'start' | 'signIn' | 'register' | 'dashboard' | 'search' | 'category' | 'bookDetails' | 'reading' | 'ai' | 'profile' | 'profileSettings' | 'readTab'
-  >('start');
+  const [currentScreen, setCurrentScreenState] = useState<AppScreen>('start');
+  const currentScreenRef = useRef<AppScreen>('start');
+  const screenHistoryRef = useRef<AppScreen[]>([]);
+  const lastDashboardBackRef = useRef(0);
 
-  // Persisted Preferences State
-  const [fontScale, setFontScale] = useState<FontScale>('M');
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
+  const setCurrentScreen = (screen: AppScreen) => {
+    if (screen === currentScreenRef.current) return;
+    screenHistoryRef.current.push(currentScreenRef.current);
+    currentScreenRef.current = screen;
+    setCurrentScreenState(screen);
+  };
+
+  const resetCurrentScreen = (screen: AppScreen) => {
+    screenHistoryRef.current = [];
+    currentScreenRef.current = screen;
+    setCurrentScreenState(screen);
+  };
+
+  const goBack = useCallback((fallback?: AppScreen) => {
+    const previousScreen = screenHistoryRef.current.pop() ?? fallback;
+    if (previousScreen) {
+      currentScreenRef.current = previousScreen;
+      setCurrentScreenState(previousScreen);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        const screen = currentScreenRef.current;
+
+        if (screen === 'dashboard') {
+          const now = Date.now();
+          if (now - lastDashboardBackRef.current < 2000) {
+            lastDashboardBackRef.current = 0;
+            return false;
+          }
+
+          lastDashboardBackRef.current = now;
+          ToastAndroid.show('Double back to close app', ToastAndroid.SHORT);
+          return true;
+        }
+
+        if (screenHistoryRef.current.length > 0) {
+          goBack();
+          return true;
+        }
+
+        return true;
+      }
+    );
+
+    return () => subscription.remove();
+  }, [goBack]);
 
   const [readingBook, setReadingBook] = useState<ReadableBookItem | null>(null);
   const [previousScreen, setPreviousScreen] = useState<'dashboard' | 'search' | 'category' | 'bookDetails'>('dashboard');
-
-  // Load saved preferences on startup
-  useEffect(() => {
-    AsyncStorage.getItem(PREFS_STORAGE_KEY)
-      .then((raw) => {
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed?.fontScale === 'S' || parsed?.fontScale === 'M' || parsed?.fontScale === 'L') {
-          setFontScale(parsed.fontScale);
-        }
-        if (typeof parsed?.isDarkMode === 'boolean') {
-          setIsDarkMode(parsed.isDarkMode);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleChangeFontScale = (nextScale: FontScale) => {
-    setFontScale(nextScale);
-    AsyncStorage.setItem(
-      PREFS_STORAGE_KEY,
-      JSON.stringify({ fontScale: nextScale, isDarkMode })
-    ).catch(() => {});
-  };
-
-  const handleToggleDarkMode = (nextDark: boolean) => {
-    setIsDarkMode(nextDark);
-    AsyncStorage.setItem(
-      PREFS_STORAGE_KEY,
-      JSON.stringify({ fontScale, isDarkMode: nextDark })
-    ).catch(() => {});
-  };
 
   const handleOpenAi = (from: 'dashboard' | 'search' | 'category' | 'bookDetails') => {
     setPreviousScreen(from);
@@ -99,7 +141,7 @@ export default function App() {
       setAuthLoading(false);
 
       if (currentUser) {
-        setCurrentScreen('dashboard');
+        resetCurrentScreen('dashboard');
       }
     });
 
@@ -142,7 +184,7 @@ export default function App() {
     try {
       clearApiCache();
       await signOut(auth);
-      setCurrentScreen('signIn');
+      resetCurrentScreen('signIn');
     } catch (error) {
       console.error("Error signing out:", error);
     }
@@ -162,21 +204,28 @@ export default function App() {
     return (
       <SignInScreen 
         onNavigateToRegister={() => setCurrentScreen('register')} 
-        onSignIn={() => setCurrentScreen('dashboard')}
+        onForgotPassword={() => setCurrentScreen('forgotPassword')}
+        onSignIn={() => resetCurrentScreen('dashboard')}
       />
+    );
+  }
+
+  if (currentScreen === 'forgotPassword') {
+    return (
+      <ForgotPasswordScreen onBackToSignIn={() => goBack('signIn')} />
     );
   }
 
   if (currentScreen === 'register') {
     return (
       <RegisterScreen 
-        onBackToSignIn={() => setCurrentScreen('signIn')}
+        onBackToSignIn={() => goBack('signIn')}
       />
     );
   }
 
   if (currentScreen === 'ai') {
-    return <AiAssistantScreen onBack={() => setCurrentScreen(previousScreen)} />;
+    return <AiAssistantScreen onBack={() => goBack(previousScreen)} />;
   }
 
   if (currentScreen === 'dashboard') {
@@ -201,7 +250,7 @@ if (currentScreen === 'category') {
       <CategoryScreen
         categoryName={selectedCategory.name}
         books={selectedCategory.books}
-        onBack={() => setCurrentScreen('dashboard')}
+        onBack={() => goBack('dashboard')}
         onSignOut={handleSignOut}
         onNavigateToSearch={() => setCurrentScreen('search')}
         onNavigateTab={handleTabNavigation}
@@ -212,12 +261,6 @@ if (currentScreen === 'category') {
           setSelectedCategory({ name, books });
           setCurrentScreen('category');
         }}
-        fontScale={fontScale === 'S' ? 'small' : fontScale === 'L' ? 'large' : 'medium'}
-        onChangeFontScale={(scale) =>
-          handleChangeFontScale(scale === 'small' ? 'S' : scale === 'large' ? 'L' : 'M')
-        }
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={handleToggleDarkMode}
       />
     );
   }
@@ -256,7 +299,7 @@ if (currentScreen === 'category') {
   if (currentScreen === 'profileSettings') {
     return (
       <ProfileSettingScreen
-        onBack={() => setCurrentScreen('profile')}
+        onBack={() => goBack('profile')}
         onSignOut={handleSignOut}
       />
     );
@@ -266,7 +309,7 @@ if (currentScreen === 'bookDetails' && selectedBook) {
     return (
       <BookDetails
         book={selectedBook}
-        onBack={() => setCurrentScreen(previousScreen)}
+        onBack={() => goBack(previousScreen)}
         onSignOut={handleSignOut}
         onNavigateToSearch={() => setCurrentScreen('search')}
         onNavigateTab={handleTabNavigation}
@@ -285,10 +328,6 @@ if (currentScreen === 'bookDetails' && selectedBook) {
           setReadingBook(bookToRead);
           setCurrentScreen('reading');
         }}
-        fontScale={fontScale}
-        onChangeFontScale={handleChangeFontScale}
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={handleToggleDarkMode}
       />
     );
   }
@@ -297,7 +336,7 @@ if (currentScreen === 'bookDetails' && selectedBook) {
     return (
       <ReadingScreen
         book={readingBook}
-        onBack={() => setCurrentScreen('bookDetails')}
+        onBack={() => goBack('bookDetails')}
       />
     );
   }

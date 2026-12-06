@@ -41,11 +41,6 @@ interface TopNavigationProps {
   activeCategoryName?: string;
   onSidebarNavigate?: (route: SidebarRoute) => void;
   onSelectCategory?: (categoryName: string, books: any[]) => void;
-
-  fontScale?: 'S' | 'M' | 'L';
-  onChangeFontScale?: (scale: 'S' | 'M' | 'L') => void;
-  isDarkMode?: boolean;
-  onToggleDarkMode?: (enabled: boolean) => void;
 }
 
 export function TopNavigation({
@@ -68,10 +63,6 @@ export function TopNavigation({
   activeCategoryName,
   onSidebarNavigate,
   onSelectCategory,
-  fontScale,
-  onChangeFontScale,
-  isDarkMode,
-  onToggleDarkMode,
 }: TopNavigationProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [userName, setUserName] = useState<string>(() => {
@@ -204,7 +195,7 @@ export function TopNavigation({
                   <TextInput
                     value={searchValue}
                     onChangeText={onChangeSearch}
-                    onSubmitEditing={onSubmitSearch}
+                    onSubmitEditing={() => onSubmitSearch?.()}
                     returnKeyType="search"
                     placeholder="Search in Localib..."
                     placeholderTextColor="#8C867E"
@@ -222,7 +213,7 @@ export function TopNavigation({
                   )}
 
                   <TouchableOpacity
-                    onPress={onSubmitSearch}
+                    onPress={() => onSubmitSearch?.()}
                     activeOpacity={0.8}
                     className="w-8 h-8 rounded-full bg-[#5A4A28] items-center justify-center"
                   >
@@ -252,10 +243,6 @@ export function TopNavigation({
           activeCategoryName={activeCategoryName}
           onNavigate={(route) => onSidebarNavigate?.(route)}
           onSelectCategory={(name, books) => onSelectCategory?.(name, books)}
-          fontScale={fontScale}
-          onChangeFontScale={onChangeFontScale}
-          isDarkMode={isDarkMode}
-          onToggleDarkMode={onToggleDarkMode}
         />
       )}
     </View>

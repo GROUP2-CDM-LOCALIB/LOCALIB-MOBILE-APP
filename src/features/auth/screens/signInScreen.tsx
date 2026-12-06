@@ -136,25 +136,20 @@ export function SignInScreen({
         </View>
 
         <TouchableOpacity
-          onPress={onGoogleSignIn}
+          onPress={onNavigateToRegister}
           activeOpacity={0.8}
           className="flex-row items-center justify-center bg-white border border-[#E2DDD3] rounded-xl py-3.5"
         >
-          <Ionicons name="logo-google" size={18} />
+          <Ionicons name="person-add" size={18} />
           <Text className="text-[13px] font-poppins-medium text-[#2E2B27] ml-2.5">
-            Continue with Google
+            Register Account
           </Text>
         </TouchableOpacity>
 
         <View className="flex-row justify-center items-center mt-auto pt-6">
-          <Text className="text-sm text-[#7A756D]">
-            Don't have an account?{' '}
+          <Text className="text-xs text-[#7A756D]">
+            Version 1.0.0
           </Text>
-          <TouchableOpacity onPress={onNavigateToRegister} activeOpacity={0.7}>
-            <Text className="text-sm font-bold text-[#5A4A28]">
-              Register now
-            </Text>
-          </TouchableOpacity>
 
         </View>
       </Animated.View>

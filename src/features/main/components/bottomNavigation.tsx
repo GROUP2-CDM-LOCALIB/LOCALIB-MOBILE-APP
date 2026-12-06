@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type MainTab = 'Explore' | 'Search' | 'Read' | 'Profile';
 
@@ -28,9 +29,14 @@ export function BottomNavigation({
   onAiPress,
   showFloatingButton = true,
 }: BottomNavProps) {
+  const insets = useSafeAreaInsets();
+
   return (
 
-    <View className="bg-[#FAF9F5] border-t border-[#ECE7DC]">
+    <View
+      className="bg-[#FAF9F5] border-t border-[#ECE7DC]"
+      style={{ paddingBottom: insets.bottom }}
+    >
 
       {showFloatingButton && (
         <TouchableOpacity

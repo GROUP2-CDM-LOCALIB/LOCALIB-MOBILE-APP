@@ -1,6 +1,87 @@
 import { auth } from '../../lib/firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { BookReportPayload, ReadableBookItem } from './types/bookDetails';
+import type { PageBookmark, ReadingProgress } from './types/reading';
+import type {
+  CuratedBookItem,
+  DashboardCategory,
+  DashboardData,
+} from './types/dashboard';
+import type { BookItem } from './components/books';
+import type {
+  ProfileSettingsData,
+} from './types/profileSettings';
+import type {
+  AiConversationSummary,
+  ChatMessage,
+  ReferencedBook,
+} from './types/aiAssistant';
+import type {
+  ProfileDocument,
+  StudentProfileData,
+} from './types/profile';
+import type {
+  SearchCategoryQuickItem,
+  SearchDiscoveryData,
+} from './types/search';
+import type { ActiveReadingItem } from './types/currentRead';
+
+export type { BookReportPayload, ReportCategory } from './types/bookDetails';
 
 const BASE_URL = 'https://localib-rest-api-2.onrender.com';
+const COVER_BASE_URL = 'https://localib-rest-api.onrender.com';
+
+function getCoverUrl(coverPath?: string) {
+  if (!coverPath) return undefined;
+  return coverPath.startsWith('http')
+    ? coverPath
+    : `${COVER_BASE_URL}${coverPath.startsWith('/') ? '' : '/'}${coverPath}`;
+}
+
+function resolveProfileFileUrl(fileEntry: unknown): string | null {
+  const rawPath =
+    typeof fileEntry === 'string'
+      ? fileEntry
+      : fileEntry && typeof fileEntry === 'object'
+        ? (fileEntry as Record<string, unknown>).url ||
+          (fileEntry as Record<string, unknown>).path ||
+          (fileEntry as Record<string, unknown>).fileUrl
+        : null;
+
+  if (typeof rawPath !== 'string' || !rawPath || rawPath === 'string') {
+    return null;
+  }
+  return rawPath.startsWith('http')
+    ? rawPath
+    : `${COVER_BASE_URL}${rawPath.startsWith('/') ? '' : '/'}${rawPath}`;
+}
+
+export async function getProfileSettingsData(): Promise<ProfileSettingsData> {
+  const data = await getStudentProfile(true);
+  const first = data?.personalInfo?.firstName || '';
+  const last = data?.personalInfo?.lastName || '';
+  const fullName = `${first} ${last}`.trim() || 'Student Reader';
+  const contact = data?.contactInfo || {};
+
+  return {
+    fullName,
+    studentNum: data?.academicInfo?.studentNum || '—',
+    avatarUrl: resolveProfileFileUrl(data?.files?.profilePicture),
+    primaryEmail:
+      contact.email && contact.email !== 'string'
+        ? contact.email
+        : getCurrentUserEmail(),
+    extraEmail:
+      contact.extraEmail && contact.extraEmail !== 'string'
+        ? contact.extraEmail
+        : '',
+    phone: contact.phone && contact.phone !== 'string' ? contact.phone : '',
+  };
+}
+
+export function getCurrentUserEmail(): string {
+  return auth.currentUser?.email || '';
+}
 
 // ==========================================
 // IN-MEMORY CACHE (Makes screen switches instant!)
@@ -54,25 +135,13 @@ export async function toggleSaveBookApi(bookId: string, currentlySaved: boolean)
 // 6. REPORTS ENDPOINT (/app/reports/)
 // ==========================================
 
-export type ReportCategory =
-  | 'book'
-  | 'account'
-  | 'app'
-  | 'user_interface'
-  | 'suggestion'
-  | 'other';
-
-export interface BookReportPayload {
-  category: ReportCategory;
-  description: string;
-  bookId: string | null;
-  accountId: string | null;
-}
-
 export async function submitBookReportApi(payload: BookReportPayload) {
   return authFetch('/app/reports/', {
     method: 'POST',
-    body: payload,
+    body: {
+      ...payload,
+      accountId: payload.accountId || auth.currentUser?.uid || null,
+    },
   });
 }
 
@@ -222,6 +291,198 @@ export async function getSearchHistoryApi() {
   return authFetch('/app/students/search-history');
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function firstString(...values: unknown[]): string | undefined {
+  return values.find(
+    (value): value is string => typeof value === 'string' && value.length > 0
+  );
+}
+
+function normalizeSearchBook(
+  value: unknown,
+  fallbackCategory = 'Digital Archive',
+  index = 0
+): BookItem {
+  const book = asRecord(value);
+  const details = asRecord(book.details);
+  const files = asRecord(book.files);
+  const cover = asRecord(files.cover);
+  const directCover = asRecord(book.cover);
+  const classification = asRecord(book.classification);
+  const coverPath = firstString(
+    cover.path,
+    cover.url,
+    directCover.path,
+    directCover.url,
+    book.coverUrl,
+    book.cover_url,
+    book.cover
+  );
+  const authors = details.authors ?? book.authors;
+  const authorName =
+    (Array.isArray(authors)
+      ? authors
+          .filter((author): author is string => typeof author === 'string')
+          .join(', ')
+      : '') ||
+    firstString(
+      details.author,
+      details.authorName,
+      book.author,
+      book.authorName
+    ) ||
+    'Unknown Author';
+  const coverUrl =
+    coverPath && coverPath !== 'string' ? getCoverUrl(coverPath) : undefined;
+
+  return {
+    id: String(book.id ?? `${fallbackCategory}-${index}`),
+    title: firstString(details.title, book.title) || 'Untitled Book',
+    author: authorName,
+    category:
+      firstString(classification.categoryName, book.category) ||
+      fallbackCategory,
+    cover: coverUrl ? { uri: coverUrl } : undefined,
+    isSaved: Boolean(book.is_saved ?? book.isSaved),
+    description: firstString(details.description),
+  };
+}
+
+export async function getSearchDiscoveryDataApi(): Promise<SearchDiscoveryData> {
+  const [featuredResult, historyResult] = await Promise.all([
+    getFeaturedBooksByCategory().catch((error: unknown) => {
+      console.error('Failed to load search shelves:', error);
+      return null;
+    }),
+    getSearchHistoryApi().catch((error: unknown) => {
+      console.error('Failed to load recent searches:', error);
+      return null;
+    }),
+  ]);
+  const featured = asRecord(featuredResult);
+  const rawCategories = Array.isArray(featured.categories)
+    ? featured.categories
+    : [];
+  const categories: SearchCategoryQuickItem[] = rawCategories.map(
+    (value, index) => {
+      const category = asRecord(value);
+      const name = firstString(category.name) || `Shelf ${index + 1}`;
+      const rawBooks = Array.isArray(category.books) ? category.books : [];
+
+      return {
+        id: String(category.id ?? index),
+        name,
+        books: rawBooks.map((book, bookIndex) =>
+          normalizeSearchBook(book, name, bookIndex)
+        ),
+      };
+    }
+  );
+
+  const history = asRecord(historyResult);
+  const rawTerms = Array.isArray(historyResult)
+    ? historyResult
+    : Array.isArray(history.items)
+      ? history.items
+      : Array.isArray(history.history)
+        ? history.history
+        : [];
+  const recentSearches = rawTerms
+    .map((value) => {
+      if (typeof value === 'string') return value;
+      const term = asRecord(value);
+      return firstString(term.search_term, term.term, term.query);
+    })
+    .filter((term): term is string => Boolean(term));
+
+  return {
+    categories,
+    recentSearches: Array.from(new Set(recentSearches)),
+  };
+}
+
+export async function searchBooksForScreenApi(
+  query: string
+): Promise<BookItem[]> {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return [];
+
+  const result = await searchBooksApi(query.trim());
+  const response = asRecord(result);
+  let rawBooks = Array.isArray(result)
+    ? result
+    : Array.isArray(response.items)
+      ? response.items
+      : Array.isArray(response.books)
+        ? response.books
+        : Array.isArray(response.results)
+          ? response.results
+          : [];
+
+  if (rawBooks.length === 0) {
+    const cacheKey = 'book_search_index';
+    let searchIndex = getCached(cacheKey);
+    if (!searchIndex) {
+      searchIndex = await authFetch('/app/books/search-index');
+      setCached(cacheKey, searchIndex);
+    }
+
+    const indexItems = asRecord(searchIndex).items;
+    rawBooks = (Array.isArray(indexItems) ? indexItems : []).filter(
+      (item: unknown) => {
+        const book = asRecord(item);
+        const title = firstString(book.title) || '';
+        const authors = Array.isArray(book.authors)
+          ? book.authors.filter(
+              (author): author is string => typeof author === 'string'
+            )
+          : [];
+        return [title, ...authors].some((value) =>
+          value.toLowerCase().includes(normalizedQuery)
+        );
+      }
+    );
+  }
+
+  const books = rawBooks.map((book, index) =>
+    normalizeSearchBook(book, undefined, index)
+  );
+  return Promise.all(
+    books.map(async (book, index) => {
+      if (book.cover) return book;
+
+      try {
+        const details = await getBookById(book.id);
+        const detailedBook = normalizeSearchBook(
+          { ...asRecord(details), id: book.id },
+          book.category,
+          index
+        );
+        return {
+          ...detailedBook,
+          author:
+            detailedBook.author === 'Unknown Author'
+              ? book.author
+              : detailedBook.author,
+          category: book.category || detailedBook.category,
+          isSaved: book.isSaved ?? detailedBook.isSaved,
+        };
+      } catch (error) {
+        console.error(
+          `Failed to load search result details for ${book.id}:`,
+          error
+        );
+        return book;
+      }
+    })
+  );
+}
+
 export async function deleteSearchHistoryTermApi(searchTerm: string) {
   return authFetch(
     `/app/students/search-history/${encodeURIComponent(searchTerm)}`,
@@ -246,6 +507,16 @@ export async function resetPasswordApi(payload: {
   otpReturnToken: string;
 }) {
   return authFetch('/app/students/password/reset', {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export async function forgotPasswordApi(payload: {
+  otp: string;
+  otpReturnToken: string;
+}) {
+  return authFetch('/app/students/password/forgot', {
     method: 'PATCH',
     body: payload,
   });
@@ -297,9 +568,24 @@ export async function uploadProfilePictureApi(file: SelectedFile) {
   }
 
   clearApiCache('student_profile');
-  return await response.json();
+  const responseText = await response.text();
+  if (!responseText.trim()) return null;
+
+  const responseData: unknown = JSON.parse(responseText);
+  return asRecord(responseData);
 }
 
+export async function uploadProfileSettingsPicture(
+  file: SelectedFile
+): Promise<string> {
+  const response = await uploadProfilePictureApi(file);
+  const files = asRecord(response?.files);
+  return (
+    resolveProfileFileUrl(files.profilePicture) ||
+    resolveProfileFileUrl(response?.profilePicture) ||
+    file.uri
+  );
+}
 
 
 // ==========================================
@@ -316,6 +602,130 @@ export async function getStudentProfile(forceRefresh = false) {
   const data = await authFetch('/app/students/me');
   setCached(cacheKey, data);
   return data;
+}
+
+function formatStudentYear(rawYear?: string) {
+  if (!rawYear) return 'Student';
+  const yearOnly = rawYear.slice(0, 4);
+  const yearLabels: Record<string, string> = {
+    '2026': '1st Year',
+    '2025': '2nd Year',
+    '2024': '3rd Year',
+    '2023': '4th Year',
+  };
+  return yearLabels[yearOnly] || yearOnly;
+}
+
+function getProfileFileUrl(fileEntry: unknown): string | null {
+  const rawPath =
+    typeof fileEntry === 'string'
+      ? fileEntry
+      : fileEntry && typeof fileEntry === 'object'
+        ? (fileEntry as Record<string, unknown>).url ||
+          (fileEntry as Record<string, unknown>).path ||
+          (fileEntry as Record<string, unknown>).fileUrl
+        : null;
+  if (typeof rawPath !== 'string' || !rawPath || rawPath === 'string') {
+    return null;
+  }
+  return rawPath.startsWith('http')
+    ? rawPath
+    : `${COVER_BASE_URL}${rawPath.startsWith('/') ? '' : '/'}${rawPath}`;
+}
+
+function getProfileDocument(
+  key: string,
+  title: string,
+  fallbackName: string,
+  fileEntry: unknown,
+  studentNum: string,
+  status: string,
+  token: string | null
+): ProfileDocument {
+  const fileUrl = getProfileFileUrl(fileEntry);
+  const cleanUrl = fileUrl?.split('?')[0];
+  const fileName = cleanUrl?.split('/').pop() || fallbackName;
+  const headers =
+    token && fileUrl?.startsWith(COVER_BASE_URL)
+      ? { Authorization: `Bearer ${token}` }
+      : undefined;
+
+  return {
+    key,
+    title,
+    fileName: fileUrl ? fileName : fallbackName.replace('{studentNum}', studentNum),
+    fileUrl,
+    isVerified: Boolean(fileUrl || status === 'Verified'),
+    headers,
+  };
+}
+
+export async function getProfileScreenData(): Promise<StudentProfileData> {
+  const [data, token] = await Promise.all([
+    getStudentProfile(),
+    auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
+  ]);
+  const first = data?.personalInfo?.firstName || data?.firstName || '';
+  const last = data?.personalInfo?.lastName || data?.lastName || '';
+  const fullName = `${first} ${last}`.trim() || 'Student Reader';
+  const studentNum = data?.academicInfo?.studentNum || data?.studentNum || '—';
+  const yearLevel = formatStudentYear(data?.academicInfo?.year || data?.year);
+  const program = data?.academicInfo?.program || data?.program || 'Student';
+  const institute =
+    data?.academicInfo?.institute ||
+    data?.institute ||
+    'Institute of Computing Studies';
+  const email =
+    data?.contactInfo?.email ||
+    data?.email ||
+    auth.currentUser?.email ||
+    '—';
+  const rawStatus = data?.status || 'active';
+  const status =
+    String(rawStatus).toLowerCase() === 'active' ? 'Verified' : String(rawStatus);
+  const files = data?.files || data?.documents || {};
+
+  return {
+    fullName,
+    studentNum,
+    yearLevel,
+    email,
+    program,
+    institute,
+    status,
+    profilePictureUrl: getProfileFileUrl(
+      files.profilePicture || files.profile_picture || data?.profilePictureUrl
+    ),
+    documents: [
+      getProfileDocument(
+        'id_photo',
+        'Student ID Card',
+        'student_id_{studentNum}.jpg',
+        files.idPhoto || files.id_photo || files.studentId || files.id,
+        studentNum,
+        status,
+        token
+      ),
+      getProfileDocument(
+        'id_selfie',
+        'Selfie with Student ID',
+        'selfie_verify_{studentNum}.jpg',
+        files.idSelfie || files.id_selfie || files.selfie,
+        studentNum,
+        status,
+        token
+      ),
+      getProfileDocument(
+        'ovrf_photo',
+        'OVRF (Registration)',
+        'ovrf_{studentNum}.jpg',
+        files.ovrfPhoto || files.ovrf_photo || files.ovrf,
+        studentNum,
+        status,
+        token
+      ),
+    ],
+  };
 }
 
 // ==========================================
@@ -351,7 +761,9 @@ export async function searchBooksApi(query: string) {
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  const data = await authFetch(`/app/books?q=${encodeURIComponent(query)}`);
+  const data = await authFetch(
+    `/app/books/search?searchQuery=${encodeURIComponent(query)}`
+  );
   setCached(cacheKey, data);
   return data;
 }
@@ -365,6 +777,134 @@ export async function getBookReadUrl(bookId: string): Promise<string | null> {
   const url = data?.bookUrl || null;
   if (url) setCached(cacheKey, url);
   return url;
+}
+
+export async function getReaderPdfUrl(
+  bookId: string,
+  fallbackUrl?: string
+): Promise<string | null> {
+  const rawUrl = (await getBookReadUrl(bookId)) || fallbackUrl;
+  if (!rawUrl) return null;
+
+  return rawUrl.startsWith('http')
+    ? rawUrl
+    : `${COVER_BASE_URL}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+}
+
+export async function downloadBookPdfApi(url: string): Promise<string> {
+  const user = auth.currentUser;
+  const token = user ? await user.getIdToken() : null;
+  const headers: Record<string, string> = {};
+
+  if (token && url.startsWith(COVER_BASE_URL)) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, { headers });
+  if (!response.ok) {
+    throw new Error(`Failed to download PDF (${response.status})`);
+  }
+
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') {
+        reject(new Error('Failed to read PDF data'));
+        return;
+      }
+
+      const base64 = dataUrl.split(',')[1];
+      if (!base64) {
+        reject(new Error('Empty PDF data'));
+        return;
+      }
+      resolve(base64);
+    };
+    reader.onerror = () => reject(new Error('Failed to read PDF blob'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function getReaderStorageKey(bookId: string, type: 'progress' | 'bookmarks') {
+  const userId = auth.currentUser?.uid || 'guest';
+  return type === 'progress'
+    ? `@localib_progress_${userId}_${bookId}`
+    : `@localib_page_bookmarks_${userId}_${bookId}`;
+}
+
+function isPageBookmark(value: unknown): value is PageBookmark {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'page' in value &&
+    typeof value.page === 'number' &&
+    'note' in value &&
+    typeof value.note === 'string' &&
+    'createdAt' in value &&
+    typeof value.createdAt === 'string'
+  );
+}
+
+function isReadingProgress(value: unknown): value is ReadingProgress {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'currentPage' in value &&
+    typeof value.currentPage === 'number' &&
+    'updatedAt' in value &&
+    typeof value.updatedAt === 'number' &&
+    (!('totalPages' in value) ||
+      typeof value.totalPages === 'number' ||
+      value.totalPages === null)
+  );
+}
+
+export async function getStoredPageBookmarks(
+  bookId: string
+): Promise<PageBookmark[]> {
+  const raw = await AsyncStorage.getItem(getReaderStorageKey(bookId, 'bookmarks'));
+  if (!raw) return [];
+
+  const bookmarks: unknown = JSON.parse(raw);
+  if (!Array.isArray(bookmarks) || !bookmarks.every(isPageBookmark)) {
+    throw new Error('Stored page bookmarks are invalid');
+  }
+  return bookmarks.filter(isPageBookmark);
+}
+
+export async function saveStoredPageBookmarks(
+  bookId: string,
+  bookmarks: PageBookmark[]
+): Promise<void> {
+  await AsyncStorage.setItem(
+    getReaderStorageKey(bookId, 'bookmarks'),
+    JSON.stringify(bookmarks)
+  );
+}
+
+export async function getStoredReadingProgress(
+  bookId: string
+): Promise<ReadingProgress | null> {
+  const raw = await AsyncStorage.getItem(getReaderStorageKey(bookId, 'progress'));
+  if (!raw) return null;
+
+  const progress: unknown = JSON.parse(raw);
+  if (!isReadingProgress(progress)) {
+    throw new Error('Stored reading progress is invalid');
+  }
+  return progress;
+}
+
+export async function saveStoredReadingProgress(
+  bookId: string,
+  progress: ReadingProgress
+): Promise<void> {
+  await AsyncStorage.setItem(
+    getReaderStorageKey(bookId, 'progress'),
+    JSON.stringify(progress)
+  );
 }
 
 export async function recordBookReadHistory(bookId: string) {
@@ -386,6 +926,203 @@ export async function getReadHistoryApi(pageSize = 30, forceRefresh = false) {
   const data = await authFetch(`/app/students/read-history?pageSize=${pageSize}`);
   setCached(cacheKey, data);
   return data;
+}
+
+function getPositiveNumber(value: unknown): number | undefined {
+  const numberValue =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string'
+        ? Number(value)
+        : Number.NaN;
+  return Number.isFinite(numberValue) && numberValue > 0
+    ? numberValue
+    : undefined;
+}
+
+function getId(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.length > 0) return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+async function hydrateReadHistoryBook(
+  bookId: string,
+  index: number,
+  savedIds: Set<string>
+): Promise<ActiveReadingItem | null> {
+  try {
+    const bookData = asRecord(await getBookById(bookId));
+    const details = asRecord(bookData.details);
+    const files = asRecord(bookData.files);
+    const cover = asRecord(files.cover);
+    const pdf = asRecord(files.pdf);
+    let progress: ReadingProgress | null = null;
+    try {
+      progress = await getStoredReadingProgress(bookId);
+    } catch (error) {
+      console.error(`Failed to load local progress for book ${bookId}:`, error);
+    }
+
+    const rawAuthors = details.authors;
+    const authorName = Array.isArray(rawAuthors)
+      ? rawAuthors
+          .filter((author): author is string => typeof author === 'string')
+          .join(', ')
+      : firstString(details.author) || 'Unknown Author';
+    const coverPath = firstString(cover.path);
+    const coverUrl =
+      coverPath && coverPath !== 'string' ? getCoverUrl(coverPath) : undefined;
+    const totalPages =
+      getPositiveNumber(progress?.totalPages) ||
+      getPositiveNumber(details.pageCount) ||
+      getPositiveNumber(pdf.pages);
+    const currentPage = Math.max(1, progress?.currentPage || 1);
+    const progressPercent = totalPages
+      ? Math.min(100, Math.max(1, Math.round((currentPage / totalPages) * 100)))
+      : currentPage > 1
+        ? 25
+        : 5;
+
+    return {
+      id: bookId,
+      title: firstString(details.title) || 'Untitled Book',
+      author: authorName,
+      cover: coverUrl ? { uri: coverUrl } : undefined,
+      isSaved: savedIds.has(bookId),
+      description:
+        firstString(details.description) ||
+        `Written by ${authorName}. Tap Continue Reading to pick up where you left off.`,
+      yearPublished: getId(details.publicationYear),
+      languages: firstString(details.language),
+      pageCount: totalPages,
+      totalPages,
+      currentPage,
+      progressPercent,
+      lastReadAt: progress?.updatedAt || Date.now() - index * 1000,
+    };
+  } catch (error) {
+    console.error(`Failed to load read-history book ${bookId}:`, error);
+    return null;
+  }
+}
+
+async function hydrateSavedQueueBook(
+  bookId: string
+): Promise<ReadableBookItem | null> {
+  try {
+    const bookData = asRecord(await getBookById(bookId));
+    const details = asRecord(bookData.details);
+    const files = asRecord(bookData.files);
+    const cover = asRecord(files.cover);
+    const pdf = asRecord(files.pdf);
+    const rawAuthors = details.authors;
+    const authorName = Array.isArray(rawAuthors)
+      ? rawAuthors
+          .filter((author): author is string => typeof author === 'string')
+          .join(', ')
+      : firstString(details.author) || 'Unknown Author';
+    const coverPath = firstString(cover.path);
+    const coverUrl =
+      coverPath && coverPath !== 'string' ? getCoverUrl(coverPath) : undefined;
+
+    return {
+      id: bookId,
+      title: firstString(details.title) || 'Untitled Book',
+      author: authorName,
+      cover: coverUrl ? { uri: coverUrl } : undefined,
+      isSaved: true,
+      description: firstString(details.description),
+      pageCount:
+        getPositiveNumber(details.pageCount) || getPositiveNumber(pdf.pages),
+    };
+  } catch (error) {
+    console.error(`Failed to load saved queue book ${bookId}:`, error);
+    return null;
+  }
+}
+
+export async function getReadTabDataApi(): Promise<{
+  readingList: ActiveReadingItem[];
+  upNextQueue: ReadableBookItem[];
+}> {
+  const [historyResult, savedResult] = await Promise.all([
+    getReadHistoryApi(30, true).catch((error: unknown) => {
+      console.error('Failed to load read history:', error);
+      return { items: [] };
+    }),
+    getSavedBooksApi().catch((error: unknown) => {
+      console.error('Failed to load saved books:', error);
+      return [] as string[];
+    }),
+  ]);
+  const history = asRecord(historyResult);
+  const rawEntries = Array.isArray(historyResult)
+    ? historyResult
+    : Array.isArray(history.items)
+      ? history.items
+      : Array.isArray(history.books)
+        ? history.books
+        : [];
+  const historyIds = Array.from(
+    new Set(
+      rawEntries
+        .map((entry) => {
+          if (typeof entry === 'string' || typeof entry === 'number') {
+            return getId(entry);
+          }
+          const record = asRecord(entry);
+          return (
+            getId(record.bookId) ||
+            getId(record.book_id) ||
+            getId(record.id)
+          );
+        })
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  const savedIds = Array.isArray(savedResult) ? savedResult : [];
+  const savedIdSet = new Set(savedIds);
+  const readingItems = await Promise.all(
+    historyIds.map((bookId, index) =>
+      hydrateReadHistoryBook(bookId, index, savedIdSet)
+    )
+  );
+  const readingList = readingItems
+    .filter((item): item is ActiveReadingItem => item !== null)
+    .sort((left, right) => right.lastReadAt - left.lastReadAt);
+  const historyIdSet = new Set(historyIds);
+  const queueIds = savedIds.filter((id) => !historyIdSet.has(id)).slice(0, 10);
+  const queueItems = await Promise.all(queueIds.map(hydrateSavedQueueBook));
+
+  return {
+    readingList,
+    upNextQueue: queueItems.filter(
+      (item): item is ReadableBookItem => item !== null
+    ),
+  };
+}
+
+export async function removeReadHistoryItemDataApi(bookId: string) {
+  await deleteReadHistoryItemApi(bookId);
+  try {
+    await AsyncStorage.removeItem(getReaderStorageKey(bookId, 'progress'));
+  } catch (error) {
+    console.error(`Failed to remove local progress for book ${bookId}:`, error);
+  }
+}
+
+export async function clearReadHistoryDataApi(bookIds: string[]) {
+  await wipeReadHistoryApi();
+  await Promise.all(
+    bookIds.map(async (bookId) => {
+      try {
+        await AsyncStorage.removeItem(getReaderStorageKey(bookId, 'progress'));
+      } catch (error) {
+        console.error(`Failed to remove local progress for book ${bookId}:`, error);
+      }
+    })
+  );
 }
 
 export async function getSavedBooksApi(pageSize = 50, forceRefresh = false): Promise<string[]> {
@@ -412,6 +1149,245 @@ export async function getSavedBooksApi(pageSize = 50, forceRefresh = false): Pro
   return savedIds;
 }
 
+export async function getDashboardDataApi(): Promise<DashboardData> {
+  const [featuredRaw, topReadRaw, savedBookIds] = await Promise.all([
+    getFeaturedBooksByCategory(),
+    getTopReadBooksApi().catch(() => ({ items: [] })),
+    getSavedBooksApi().catch(() => [] as string[]),
+  ]);
+  const savedIdSet = new Set<string>(savedBookIds);
+  const rawCategories = featuredRaw?.categories || [];
+  const categoryNameById = new Map<string, string>();
+
+  rawCategories.forEach((category: any, index: number) => {
+    if (category.id !== undefined) {
+      categoryNameById.set(
+        String(category.id),
+        category.name || `Shelf ${index + 1}`
+      );
+    }
+  });
+
+  const categories: DashboardCategory[] = rawCategories.map(
+    (category: any, index: number) => {
+      const categoryName = category.name || `Shelf ${index + 1}`;
+      const rawBooks = category.books || [];
+
+      return {
+        id: String(category.id ?? index),
+        name: categoryName,
+        books: rawBooks.map((book: any, bookIndex: number) => {
+          const authorName = Array.isArray(book.details?.authors)
+            ? book.details.authors.join(', ')
+            : book.details?.author || book.author || 'Unknown Author';
+          const rawReadCount = book.readCount ?? book.read_count;
+          const coverUrl = getCoverUrl(book.files?.cover?.path);
+
+          return {
+            id: String(book.id ?? `${index}-${bookIndex}`),
+            title: book.details?.title || book.title || 'Untitled Book',
+            author: authorName,
+            category: categoryName,
+            cover: coverUrl ? { uri: coverUrl } : undefined,
+            isSaved:
+              savedIdSet.has(String(book.id)) ||
+              Boolean(book.saved ?? book.is_saved ?? book.isSaved),
+            description: book.details?.description,
+            readCount:
+              typeof rawReadCount === 'number' ? rawReadCount : undefined,
+          };
+        }),
+      };
+    }
+  );
+
+  const rawTopBooks: any[] = Array.isArray(topReadRaw)
+    ? topReadRaw
+    : topReadRaw?.items || topReadRaw?.books || [];
+  const mappedTopBooks: CuratedBookItem[] = rawTopBooks.map(
+    (book: any, index: number) => {
+      const authorName = Array.isArray(book.details?.authors)
+        ? book.details.authors.join(', ')
+        : book.details?.author || book.author || 'Unknown Author';
+      const categoryId = book.classification?.categoryId;
+      const category =
+        book.classification?.categoryName ||
+        (categoryId ? categoryNameById.get(String(categoryId)) : undefined) ||
+        book.category ||
+        'Top Read';
+      const rawReadCount =
+        book.readCount ?? book.read_count ?? book.reads;
+      const coverUrl = getCoverUrl(book.files?.cover?.path);
+
+      return {
+        id: String(book.id ?? `top-${index}`),
+        title: book.details?.title || book.title || 'Untitled Book',
+        author: authorName,
+        category,
+        cover: coverUrl ? { uri: coverUrl } : undefined,
+        isSaved: Boolean(book.saved ?? book.is_saved ?? book.isSaved),
+        description: book.details?.description,
+        readCount:
+          typeof rawReadCount === 'number' ? rawReadCount : undefined,
+      };
+    }
+  );
+
+  const enrichedTopBooks = await Promise.all(
+    mappedTopBooks.slice(0, 15).map(async (item) => {
+      if (item.description && typeof item.readCount === 'number') return item;
+      try {
+        const fullData = await getBookById(item.id);
+        const readCount =
+          fullData?.readCount ?? fullData?.read_count ?? fullData?.reads;
+        return {
+          ...item,
+          description:
+            fullData?.details?.description ||
+            fullData?.description ||
+            item.description,
+          readCount:
+            typeof readCount === 'number' ? readCount : item.readCount,
+        };
+      } catch {
+        return item;
+      }
+    })
+  );
+  const topReadBooks = enrichedTopBooks
+    .sort((first, second) => (second.readCount ?? 0) - (first.readCount ?? 0))
+    .slice(0, 15);
+
+  const catalogById = new Map<string, CuratedBookItem>();
+  categories.forEach((category) => {
+    category.books.forEach((book) => catalogById.set(book.id, book));
+  });
+  topReadBooks.forEach((book) => {
+    if (!catalogById.has(book.id)) catalogById.set(book.id, book);
+  });
+
+  const resolvedSavedBooks = (
+    await Promise.all(
+      savedBookIds.map(async (id): Promise<CuratedBookItem | null> => {
+        const existing = catalogById.get(id);
+        if (existing) return { ...existing, isSaved: true };
+
+        try {
+          const fullData = await getBookById(id);
+          const details = fullData?.details || {};
+          const coverPath = fullData?.files?.cover?.path;
+          const coverUrl =
+            coverPath === 'string' ? undefined : getCoverUrl(coverPath);
+          const authorName = Array.isArray(details.authors)
+            ? details.authors.join(', ')
+            : details.author || 'Unknown Author';
+
+          return {
+            id,
+            title: details.title || 'Untitled Book',
+            author: authorName,
+            category:
+              fullData?.classification?.categoryName || 'Saved Archive',
+            cover: coverUrl ? { uri: coverUrl } : undefined,
+            isSaved: true,
+            description: details.description,
+          };
+        } catch (error: unknown) {
+          console.error(`Failed to load saved book ${id}:`, error);
+          return null;
+        }
+      })
+    )
+  ).filter((book): book is CuratedBookItem => book !== null);
+
+  return { categories, topReadBooks, savedBooks: resolvedSavedBooks };
+}
+
+export async function getBookDetailsData(book: ReadableBookItem) {
+  const bookId = String(book.id);
+  const [response, savedIds] = await Promise.all([
+    getBookById(bookId),
+    getSavedBooksApi().catch(() => [] as string[]),
+  ]);
+  const details = response?.details || {};
+  const classification = response?.classification || {};
+  const files = response?.files || {};
+  const pdfPath =
+    files.book?.path ||
+    files.pdf?.path ||
+    files.document?.path ||
+    files.file?.path;
+  const authorName = Array.isArray(details.authors)
+    ? details.authors.join(', ')
+    : book.author;
+
+  return {
+    book: {
+      ...book,
+      title: details.title || book.title,
+      author: authorName || book.author,
+      synopsis: details.description || book.description || book.synopsis,
+      yearPublished: details.publicationYear || book.yearPublished,
+      languages: details.language || book.languages,
+      pageCount: details.pageCount || files.pdf?.pages || book.pageCount,
+      pdfUrl: pdfPath || book.pdfUrl,
+      tags:
+        Array.isArray(classification.tags) && classification.tags.length > 0
+          ? classification.tags
+          : book.tags,
+    },
+    isSaved:
+      savedIds.includes(bookId) ||
+      Boolean(response?.saved ?? response?.isSaved ?? book.isSaved),
+  };
+}
+
+export async function getSameShelfBooksData(
+  categoryName: string,
+  currentBookId: string
+): Promise<BookItem[]> {
+  const raw = await getFeaturedBooksByCategory();
+  const categories = raw?.categories || [];
+  const matched = categories.find((category: any) => category.name === categoryName);
+  if (!matched) return [];
+
+  return (matched.books || [])
+    .filter((item: any) => String(item.id) !== currentBookId)
+    .map((item: any) => {
+      const coverPath = item.files?.cover?.path;
+      const fullCoverUrl = coverPath
+        ? coverPath.startsWith('http')
+          ? coverPath
+          : `https://localib-rest-api.onrender.com${
+              coverPath.startsWith('/') ? '' : '/'
+            }${coverPath}`
+        : undefined;
+      const authorName = Array.isArray(item.details?.authors)
+        ? item.details.authors.join(', ')
+        : 'Unknown Author';
+
+      return {
+        id: String(item.id),
+        title: item.details?.title || 'Untitled Book',
+        author: authorName,
+        category: matched.name,
+        cover: fullCoverUrl ? { uri: fullCoverUrl } : undefined,
+        isSaved: Boolean(item.is_saved ?? item.isSaved),
+      };
+    });
+}
+
+export async function getStudentAccountId(): Promise<string | null> {
+  const profile = await getStudentProfile();
+  return (
+    profile?.id ||
+    profile?.accountId ||
+    profile?.studentId ||
+    auth.currentUser?.uid ||
+    null
+  );
+}
+
 // ==========================================
 // 3. REGISTRATION & OTP ENDPOINTS
 // ==========================================
@@ -434,6 +1410,112 @@ export interface RegistrationPayload {
   id_photo: SelectedFile;
   id_selfie: SelectedFile;
   ovrf_photo: SelectedFile;
+}
+
+export interface RegistrationResubmissionPayload {
+  firstName?: string;
+  lastName?: string;
+  studentNum?: string;
+  institute?: string;
+  program?: string;
+  year?: string;
+  id_photo?: SelectedFile;
+  id_selfie?: SelectedFile;
+  ovrf_photo?: SelectedFile;
+}
+
+const REGISTRATION_RETURN_TOKEN_KEY = 'registration_return_token';
+
+export async function getStoredRegistrationReturnToken(): Promise<string | null> {
+  return AsyncStorage.getItem(REGISTRATION_RETURN_TOKEN_KEY);
+}
+
+export async function storeRegistrationReturnToken(token: string): Promise<void> {
+  await AsyncStorage.setItem(REGISTRATION_RETURN_TOKEN_KEY, token);
+}
+
+export async function clearStoredRegistrationReturnToken(): Promise<void> {
+  await AsyncStorage.removeItem(REGISTRATION_RETURN_TOKEN_KEY);
+}
+
+export async function getRegistrationStatus(returnToken: string): Promise<unknown> {
+  const response = await fetch(`${BASE_URL}/app/registrations/status`, {
+    headers: { Authorization: `Bearer ${returnToken}` },
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(
+      `Could not get registration status (${response.status}): ${errText}`
+    );
+  }
+
+  if (response.status === 204) return null;
+  const responseText = await response.text();
+  if (!responseText) return null;
+
+  try {
+    return JSON.parse(responseText) as unknown;
+  } catch {
+    return responseText;
+  }
+}
+
+export async function resubmitStudentRegistration(
+  returnToken: string,
+  payload: RegistrationResubmissionPayload
+): Promise<unknown> {
+  const formData = new FormData();
+  const textFields = [
+    'firstName',
+    'lastName',
+    'studentNum',
+    'institute',
+    'program',
+    'year',
+  ] as const;
+
+  for (const field of textFields) {
+    const value = payload[field];
+    if (typeof value === 'string') formData.append(field, value);
+  }
+
+  const files = [
+    ['id_photo', payload.id_photo],
+    ['id_selfie', payload.id_selfie],
+    ['ovrf_photo', payload.ovrf_photo],
+  ] as const;
+
+  await Promise.all(
+    files.map(async ([field, file]) => {
+      if (!file) return;
+      const blob = await uriToBlob(file.uri, file.type);
+      formData.append(field, blob, file.name);
+    })
+  );
+
+  const response = await fetch(`${BASE_URL}/app/registrations/resubmit`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${returnToken}` },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(
+      `Registration resubmission failed (${response.status}): ${errText}`
+    );
+  }
+
+  if (response.status === 204) return null;
+  const responseText = await response.text();
+  if (!responseText) return null;
+
+  try {
+    return JSON.parse(responseText) as unknown;
+  } catch {
+    return responseText;
+  }
 }
 
 export async function sendRegistrationOtp(email: string) {
@@ -481,6 +1563,54 @@ export async function getAiConversationsApi() {
   return authFetch('/app/ai-chat/conversations');
 }
 
+export async function getAiConversationSummariesApi(): Promise<
+  AiConversationSummary[]
+> {
+  const response = await getAiConversationsApi();
+  const rawItems: any[] = Array.isArray(response)
+    ? response
+    : response?.items || [];
+  return rawItems.map((item: any) => ({
+    conversationId: String(item.conversationId || item.id),
+    title: item.title || 'Study Session',
+    lastMessage: item.lastMessage || '',
+    updatedAt: item.updatedAt || item.createdAt,
+  }));
+}
+
+export async function getAiReferencedBooksApi(
+  bookIds: string[]
+): Promise<ReferencedBook[]> {
+  const validIds = bookIds.filter(
+    (id) => typeof id === 'string' && id.trim() !== '' && id !== 'string'
+  );
+  const results = await Promise.all(
+    validIds.map(async (id): Promise<ReferencedBook | null> => {
+      try {
+        const data = await getBookById(id);
+        const details = data?.details || {};
+        const coverPath = data?.files?.cover?.path;
+        const coverUrl =
+          coverPath && coverPath !== 'string'
+            ? getCoverUrl(coverPath)
+            : undefined;
+        return {
+          id,
+          title: details.title || 'Referenced Volume',
+          author: Array.isArray(details.authors)
+            ? details.authors.join(', ')
+            : details.author || 'Localib Archive',
+          cover: coverUrl ? { uri: coverUrl } : undefined,
+        };
+      } catch (error: unknown) {
+        console.error(`Failed to load referenced book ${id}:`, error);
+        return null;
+      }
+    })
+  );
+  return results.filter((book): book is ReferencedBook => book !== null);
+}
+
 export async function createAiConversationApi() {
   const data = await authFetch('/app/ai-chat/conversations', {
     method: 'POST',
@@ -491,6 +1621,31 @@ export async function createAiConversationApi() {
 
 export async function getAiConversationMessagesApi(conversationId: string) {
   return authFetch(`/app/ai-chat/conversations/${conversationId}/messages`);
+}
+
+export async function getAiConversationMessagesWithReferencesApi(
+  conversationId: string
+): Promise<ChatMessage[]> {
+  const response = await getAiConversationMessagesApi(conversationId);
+  const rawMessages: any[] = Array.isArray(response)
+    ? response
+    : response?.items || [];
+
+  return Promise.all(
+    rawMessages.map(async (item: any, index: number) => {
+      const isUser = item.role === 'user';
+      const referencedBooks =
+        !isUser && Array.isArray(item.bookIds)
+          ? await getAiReferencedBooksApi(item.bookIds)
+          : [];
+      return {
+        id: String(item.messageId || item.id || index),
+        role: isUser ? 'user' : 'assistant',
+        text: item.text || '',
+        referencedBooks,
+      };
+    })
+  );
 }
 
 export async function sendAiMessageApi(

@@ -6,7 +6,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -22,8 +21,6 @@ import { BookItem } from './books';
 
 const DRAWER_WIDTH = Math.min(Dimensions.get('window').width * 0.82, 320);
 const BASE_URL = 'https://localib-rest-api.onrender.com';
-
-export type FontScale = 'S' | 'M' | 'L';
 
 export type SidebarRoute =
   | 'dashboard'
@@ -61,11 +58,6 @@ interface SideBarProps {
   year?: string;
   program?: string;
   roleLabel?: string;
-  // Preferences props
-  fontScale?: FontScale;
-  onChangeFontScale?: (scale: FontScale) => void;
-  isDarkMode?: boolean;
-  onToggleDarkMode?: (enabled: boolean) => void;
 }
 
 export function SideBar({
@@ -80,19 +72,8 @@ export function SideBar({
   year = '2026',
   program = 'Student',
   roleLabel = 'Student',
-  fontScale = 'M',
-  onChangeFontScale,
-  isDarkMode = false,
-  onToggleDarkMode,
 }: SideBarProps) {
   const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
-
-  const [showPreferencesModal, setShowPreferencesModal] = useState(false);
-  const [localFontScale, setLocalFontScale] = useState<FontScale>(fontScale);
-  const [localDarkMode, setLocalDarkMode] = useState<boolean>(isDarkMode);
-
-  const activeScale = fontScale ?? localFontScale;
-  const activeDark = isDarkMode ?? localDarkMode;
 
   const [profileName, setProfileName] = useState(userName);
   const [profileStudentId, setProfileStudentId] = useState(studentId);
@@ -109,14 +90,6 @@ export function SideBar({
   const [categoriesList, setCategoriesList] = useState<SidebarCategoryItem[]>(
     []
   );
-
-  useEffect(() => {
-    setLocalFontScale(fontScale);
-  }, [fontScale]);
-
-  useEffect(() => {
-    setLocalDarkMode(isDarkMode);
-  }, [isDarkMode]);
 
   useEffect(() => {
     if (!visible) return;
@@ -240,16 +213,6 @@ export function SideBar({
     });
   };
 
-  const handleSelectFont = (scale: FontScale) => {
-    setLocalFontScale(scale);
-    onChangeFontScale?.(scale);
-  };
-
-  const handleToggleDark = (val: boolean) => {
-    setLocalDarkMode(val);
-    onToggleDarkMode?.(val);
-  };
-
   const firstLetter = profileName.trim().charAt(0).toUpperCase() || 'S';
 
   const isSavedActive =
@@ -258,15 +221,7 @@ export function SideBar({
   const isDashboardActive =
     activeRoute === 'dashboard' && !activeCategoryName;
 
-  const previewTextSize =
-    activeScale === 'S'
-      ? 'text-xs leading-5'
-      : activeScale === 'L'
-      ? 'text-base leading-6'
-      : 'text-sm leading-5';
-
   return (
-    <>
       <Modal
         visible={visible}
         transparent
@@ -548,29 +503,6 @@ export function SideBar({
                   </View>
                 </TouchableOpacity>
 
-                {/*pref button */}
-                <TouchableOpacity
-                  onPress={() =>
-                    handleClose(() => setShowPreferencesModal(true))
-                  }
-                  activeOpacity={0.75}
-                  className="flex-row items-center justify-between px-3.5 py-3 rounded-2xl"
-                >
-                  <View className="flex-row items-center">
-                    <Ionicons
-                      name="options-outline"
-                      size={19}
-                      color="#5C5346"
-                    />
-                    <Text className="text-sm font-poppins-medium text-[#3B3731] ml-3">
-                      Preferences
-                    </Text>
-                  </View>
-
-                  <Text className="text-xs font-poppins-medium text-[#8C867E]">
-                    {activeDark ? 'Dark' : 'Light'} • {activeScale}
-                  </Text>
-                </TouchableOpacity>
               </View>
             </ScrollView>
 
@@ -591,158 +523,5 @@ export function SideBar({
           <Pressable className="flex-1" onPress={() => handleClose()} />
         </View>
       </Modal>
-
-      {/* pref modal */}
-      <Modal
-        visible={showPreferencesModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowPreferencesModal(false)}
-      >
-        <Pressable
-          onPress={() => setShowPreferencesModal(false)}
-          className="flex-1 bg-black/50 justify-center px-6"
-        >
-          <Pressable
-            onPress={() => {}}
-            className={`rounded-3xl p-5 border ${
-              activeDark
-                ? 'bg-[#1E1C1A] border-[#332F2B]'
-                : 'bg-[#FAF9F5] border-[#E6E0D4]'
-            }`}
-          >
-            {/* header */}
-            <View className="flex-row items-center justify-between mb-4">
-              <Text
-                className={`text-base font-poppins-bold ${
-                  activeDark ? 'text-white' : 'text-[#1E1C1A]'
-                }`}
-              >
-                Preferences
-              </Text>
-              <TouchableOpacity
-                onPress={() => setShowPreferencesModal(false)}
-                className={`w-8 h-8 rounded-full items-center justify-center ${
-                  activeDark ? 'bg-[#2C2925]' : 'bg-[#EFECE3]'
-                }`}
-              >
-                <Ionicons
-                  name="close"
-                  size={18}
-                  color={activeDark ? '#FAF9F5' : '#3B3731'}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* darkmode */}
-            <View
-              className={`flex-row items-center justify-between py-3.5 px-4 rounded-2xl border mb-3.5 ${
-                activeDark
-                  ? 'bg-[#262320] border-[#36322D]'
-                  : 'bg-[#F3EFE4] border-[#E2DAD0]'
-              }`}
-            >
-              <View className="flex-row items-center">
-                <Ionicons
-                  name={activeDark ? 'moon' : 'sunny-outline'}
-                  size={19}
-                  color="#D4AF37"
-                />
-                <Text
-                  className={`text-sm font-poppins-semibold ml-3 ${
-                    activeDark ? 'text-white' : 'text-[#1E1C1A]'
-                  }`}
-                >
-                  Dark Mode
-                </Text>
-              </View>
-
-              <Switch
-                value={activeDark}
-                onValueChange={handleToggleDark}
-                trackColor={{ false: '#D6CFC2', true: '#8C6D1F' }}
-                thumbColor={activeDark ? '#D4AF37' : '#FAF9F5'}
-              />
-            </View>
-
-            {/* font */}
-            <View
-              className={`p-4 rounded-2xl border ${
-                activeDark
-                  ? 'bg-[#262320] border-[#36322D]'
-                  : 'bg-[#F3EFE4] border-[#E2DAD0]'
-              }`}
-            >
-              <View className="flex-row items-center justify-between">
-                <View className="flex-row items-center">
-                  <Ionicons name="text-outline" size={19} color="#D4AF37" />
-                  <Text
-                    className={`text-sm font-poppins-semibold ml-3 ${
-                      activeDark ? 'text-white' : 'text-[#1E1C1A]'
-                    }`}
-                  >
-                    Font Size
-                  </Text>
-                </View>
-
-                <View
-                  className={`flex-row p-1 rounded-full gap-1 ${
-                    activeDark ? 'bg-[#1A1816]' : 'bg-[#E5DEC9]'
-                  }`}
-                >
-                  {(['S', 'M', 'L'] as FontScale[]).map((size) => {
-                    const selected = activeScale === size;
-                    return (
-                      <Pressable
-                        key={size}
-                        onPress={() => handleSelectFont(size)}
-                        className={`w-9 h-8 rounded-full items-center justify-center ${
-                          selected
-                            ? activeDark
-                              ? 'bg-[#D4AF37]'
-                              : 'bg-[#1E1C1A]'
-                            : 'bg-transparent'
-                        }`}
-                      >
-                        <Text
-                          className={`text-sm font-poppins-bold ${
-                            selected
-                              ? activeDark
-                                ? 'text-[#1E1C1A]'
-                                : 'text-white'
-                              : activeDark
-                              ? 'text-[#B5AEA4]'
-                              : 'text-[#5C5346]'
-                          }`}
-                        >
-                          {size}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* font preview */}
-              <View
-                className={`mt-3.5 p-3 rounded-xl border ${
-                  activeDark
-                    ? 'bg-[#1A1816] border-[#332F2B]'
-                    : 'bg-[#FAF9F5] border-[#E6E0D4]'
-                }`}
-              >
-                <Text
-                  className={`font-poppins-regular ${previewTextSize} ${
-                    activeDark ? 'text-[#E6E0D4]' : 'text-[#3B3731]'
-                  }`}
-                >
-                  “The quick brown fox jumps over the lazy dog."
-                </Text>
-              </View>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
   );
 }

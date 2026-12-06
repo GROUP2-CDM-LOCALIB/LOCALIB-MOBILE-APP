@@ -3,15 +3,16 @@ import { Alert, Keyboard } from 'react-native';
 import {
   createAiConversationApi,
   deleteAiConversationApi,
-  getAiConversationMessagesApi,
-  getAiConversationsApi,
-  getBookById,
+  getAiConversationMessagesWithReferencesApi,
+  getAiConversationSummariesApi,
+  getAiReferencedBooksApi,
   sendAiMessageApi,
 } from '../api';
-import { AiConversationSummary } from '../components/aiSidebar';
-import { ChatMessage, ReferencedBook } from '../types/aiAssistant';
-
-const BASE_URL = 'https://localib-rest-api.onrender.com';
+import type {
+  AiConversationSummary,
+  ChatMessage,
+  ReferencedBook,
+} from '../types/aiAssistant';
 
 function extractConversationId(created: any): string | null {
   if (!created) return null;
@@ -46,77 +47,47 @@ export function useAiAssistant() {
     async (bookIds?: string[]): Promise<ReferencedBook[]> => {
       if (!Array.isArray(bookIds) || bookIds.length === 0) return [];
 
-      const validIds = bookIds.filter(
-        (id) => typeof id === 'string' && id.trim() !== '' && id !== 'string'
+      const missingIds = bookIds.filter(
+        (id) => !bookCacheRef.current.has(id)
       );
-      if (validIds.length === 0) return [];
-
-      const results = await Promise.all(
-        validIds.map(async (id) => {
-          if (bookCacheRef.current.has(id)) {
-            return bookCacheRef.current.get(id)!;
-          }
-
-          try {
-            const data = await getBookById(id);
-            const details = data?.details || {};
-            const coverPath = data?.files?.cover?.path;
-            const fullCoverUrl =
-              coverPath && coverPath !== 'string'
-                ? coverPath.startsWith('http')
-                  ? coverPath
-                  : `${BASE_URL}${coverPath.startsWith('/') ? '' : '/'}${coverPath}`
-                : undefined;
-
-            const authorName = Array.isArray(details.authors)
-              ? details.authors.join(', ')
-              : details.author || 'Localib Archive';
-
-            const refBook: ReferencedBook = {
-              id: String(id),
-              title: details.title || 'Referenced Volume',
-              author: authorName,
-              cover: fullCoverUrl ? { uri: fullCoverUrl } : undefined,
-            };
-
-            bookCacheRef.current.set(id, refBook);
-            return refBook;
-          } catch {
-            return null;
-          }
-        })
-      );
-
-      return results.filter(Boolean) as ReferencedBook[];
+      const fetchedBooks = await getAiReferencedBooksApi(missingIds);
+      fetchedBooks.forEach((book) => bookCacheRef.current.set(book.id, book));
+      return bookIds
+        .map((id) => bookCacheRef.current.get(id))
+        .filter((book): book is ReferencedBook => Boolean(book));
     },
     []
   );
 
-  // LOAD CONVERSATIONS
+  useEffect(() => {
+    let isMounted = true;
+    getAiConversationSummariesApi()
+      .then((summaries) => {
+        if (isMounted) setConversations(summaries);
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to load AI conversations:', error);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingConversations(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const loadConversations = useCallback(async () => {
+    setIsLoadingConversations(true);
     try {
-      setIsLoadingConversations(true);
-      const res = await getAiConversationsApi();
-      const rawItems: any[] = Array.isArray(res) ? res : res?.items || [];
-
-      const formatted: AiConversationSummary[] = rawItems.map((c: any) => ({
-        conversationId: String(c.conversationId || c.id),
-        title: c.title || 'Study Session',
-        lastMessage: c.lastMessage || '',
-        updatedAt: c.updatedAt || c.createdAt,
-      }));
-
-      setConversations(formatted);
-    } catch (err) {
-      console.log('Failed to load AI conversations:', err);
+      const summaries = await getAiConversationSummariesApi();
+      setConversations(summaries);
+    } catch (error: unknown) {
+      console.error('Failed to load AI conversations:', error);
     } finally {
       setIsLoadingConversations(false);
     }
   }, []);
-
-  useEffect(() => {
-    loadConversations();
-  }, [loadConversations]);
 
   // SELECT CONVERSATION
   const handleSelectConversation = async (conversationId: string) => {
@@ -131,22 +102,8 @@ export function useAiAssistant() {
 
     try {
       setIsLoadingMessages(!cachedLocal || cachedLocal.length === 0);
-      const res = await getAiConversationMessagesApi(conversationId);
-      const rawMsgs: any[] = Array.isArray(res) ? res : res?.items || [];
-
-      const hydratedMessages: ChatMessage[] = await Promise.all(
-        rawMsgs.map(async (m: any, idx: number) => {
-          const isUser = m.role === 'user';
-          const refs = !isUser ? await hydrateBookIds(m.bookIds) : [];
-
-          return {
-            id: String(m.messageId || m.id || idx),
-            role: isUser ? 'user' : 'assistant',
-            text: m.text || '',
-            referencedBooks: refs,
-          };
-        })
-      );
+      const hydratedMessages =
+        await getAiConversationMessagesWithReferencesApi(conversationId);
 
       if (hydratedMessages.length > 0) {
         sessionMessagesRef.current.set(conversationId, hydratedMessages);
@@ -154,23 +111,23 @@ export function useAiAssistant() {
       } else if (!cachedLocal || cachedLocal.length === 0) {
         setMessages([]);
       }
-    } catch (err) {
-      console.log('Failed to load conversation messages:', err);
+    } catch (error: unknown) {
+      console.error('Failed to load conversation messages:', error);
     } finally {
       setIsLoadingMessages(false);
     }
   };
 
   // NEW CONVERSATION
-  const handleNewConversation = () => {
+  const handleNewConversation = useCallback(() => {
     if (isSending) return;
     setActiveConversationId(null);
     setMessages([]);
     setInputText('');
-  };
+  }, [isSending]);
 
   // DELETE CONVERSATION
-  const handleDeleteConversation = (conversationId: string) => {
+  const handleDeleteConversation = useCallback((conversationId: string) => {
     Alert.alert(
       'Delete Conversation',
       'Remove this study conversation permanently?',
@@ -190,14 +147,20 @@ export function useAiAssistant() {
                 setActiveConversationId(null);
                 setMessages([]);
               }
-            } catch {
-              Alert.alert('Error', 'Could not delete conversation.');
+            } catch (error: unknown) {
+              console.error('Failed to delete AI conversation:', error);
+              Alert.alert(
+                'Error',
+                error instanceof Error
+                  ? error.message
+                  : 'Could not delete conversation.'
+              );
             }
           },
         },
       ]
     );
-  };
+  }, [activeConversationId]);
 
   // SEND MESSAGE
   const handleSend = async (customPrompt?: string) => {
@@ -245,8 +208,6 @@ export function useAiAssistant() {
       sessionMessagesRef.current.set(convId, nextWithUser);
 
       const response = await sendAiMessageApi(convId, query);
-      console.log('AI SEND RESPONSE:', JSON.stringify(response));
-
       const userPayload = response?.userMessage;
       const assistantPayload = response?.assistantMessage;
 
@@ -291,9 +252,11 @@ export function useAiAssistant() {
             : c
         )
       );
-    } catch (err: any) {
-      const rawError = err?.message || 'Could not reach Localib AI.';
-      console.log('AI Chat send error:', rawError);
+    } catch (error: unknown) {
+      const rawError =
+        error instanceof Error
+          ? error.message
+          : 'Could not reach Localib AI.';
 
       const errorReply: ChatMessage = {
         id: `err-${Date.now()}`,
@@ -311,6 +274,14 @@ export function useAiAssistant() {
     }
   };
 
+  const handleOpenSidebar = useCallback(() => {
+    loadConversations();
+    setIsSidebarOpen(true);
+  }, [loadConversations]);
+  const handleCloseSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+  }, []);
+
   return {
     inputText,
     setInputText,
@@ -323,6 +294,8 @@ export function useAiAssistant() {
     isLoadingConversations,
     isLoadingMessages,
     loadConversations,
+    handleOpenSidebar,
+    handleCloseSidebar,
     handleSelectConversation,
     handleNewConversation,
     handleDeleteConversation,

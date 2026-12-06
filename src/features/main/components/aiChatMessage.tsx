@@ -1,13 +1,7 @@
 import React from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BookItem } from './books';
-import { ChatMessage } from '../types/aiAssistant';
-
-interface AiChatMessageProps {
-  message: ChatMessage;
-  onSelectBook?: (book: BookItem) => void;
-}
+import type { AiChatMessageProps } from '../types/aiAssistant';
 
 export function AiChatMessage({ message, onSelectBook }: AiChatMessageProps) {
   if (message.role === 'user') {
