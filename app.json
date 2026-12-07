@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "LOCALIB-MOBILE-APP",
+    "name": "Localib",
     "slug": "LOCALIB-MOBILE-APP",
+    "owner": "renceuentro",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.renceuentro.localib",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -24,6 +26,11 @@
     "plugins": [
       "expo-font",
       "expo-splash-screen"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "af7f9645-d2d3-4b03-94c8-beaae17b6a1e"
+      }
+    }
   }
 }
