@@ -13,6 +13,37 @@ import type {
   SearchScreenProps,
 } from '../types/search';
 
+function getShelfSearchMatches(
+  categories: SearchCategoryQuickItem[],
+  query: string
+): BookItem[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  const matchingBooks = categories.flatMap((category) => {
+    const matchesCategory = category.name
+      .toLowerCase()
+      .includes(normalizedQuery);
+    return category.books.filter(
+      (book) =>
+        matchesCategory ||
+        [
+          book.title,
+          book.author,
+          book.category,
+          book.readCount,
+          book.yearPublished,
+        ].some(
+          (value) =>
+            value !== undefined &&
+            String(value).toLowerCase().includes(normalizedQuery)
+        )
+    );
+  });
+
+  return Array.from(
+    new Map(matchingBooks.map((book) => [book.id, book])).values()
+  );
+}
+
 export function useSearchScreen({
   onNavigateTab,
   onSelectCategory,
@@ -66,19 +97,17 @@ export function useSearchScreen({
 
     try {
       const results = await searchBooksForScreenApi(finalQuery);
-      setSearchResults(results);
+      const shelfMatches = getShelfSearchMatches(categories, finalQuery);
+      setSearchResults(
+        Array.from(
+          new Map(
+            [...shelfMatches, ...results].map((book) => [book.id, book])
+          ).values()
+        )
+      );
     } catch (error) {
       console.error('Search request failed; using cached shelf results:', error);
-      const query = finalQuery.toLowerCase();
-      const fallbackResults = categories
-        .flatMap((category) => category.books)
-        .filter(
-          (book) =>
-            book.title.toLowerCase().includes(query) ||
-            book.author.toLowerCase().includes(query) ||
-            Boolean(book.category?.toLowerCase().includes(query))
-        );
-      setSearchResults(fallbackResults);
+      setSearchResults(getShelfSearchMatches(categories, finalQuery));
     } finally {
       setIsSearching(false);
     }

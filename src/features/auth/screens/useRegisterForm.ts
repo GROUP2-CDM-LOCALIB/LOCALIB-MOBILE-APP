@@ -179,6 +179,8 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
     useState<RegistrationMode>('checking');
   const [registrationStatus, setRegistrationStatus] = useState('');
   const [registrationError, setRegistrationError] = useState('');
+  const [registrationWarning, setRegistrationWarning] = useState('');
+  const [emailWarning, setEmailWarning] = useState('');
   const [returnToken, setReturnToken] = useState('');
   const [resubmissionReasons, setResubmissionReasons] = useState<
     RegistrationReason[]
@@ -276,6 +278,7 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
   }, []);
 
   const handleOtpChange = (text: string) => {
+    setRegistrationWarning('');
     setOtp(text.replace(/[^0-9]/g, '').slice(0, 6));
   };
 
@@ -283,17 +286,26 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
 
   const handlePickStudentId = async () => {
     const file = await pickStudentIdImage();
-    if (file) setStudentIdFile(file);
+    if (file) {
+      setStudentIdFile(file);
+      setRegistrationWarning('');
+    }
   };
 
   const handleSnapSelfie = async () => {
     const file = await snapSelfieWithId();
-    if (file) setSelfieWithIdFile(file);
+    if (file) {
+      setSelfieWithIdFile(file);
+      setRegistrationWarning('');
+    }
   };
 
   const handlePickOvrf = async () => {
     const file = await pickOvrfDocument();
-    if (file) setOvrfFile(file);
+    if (file) {
+      setOvrfFile(file);
+      setRegistrationWarning('');
+    }
   };
 
   const handlePickResubmissionFile = async (field: DocumentField) => {
@@ -317,6 +329,7 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
 
   const triggerSendOtp = async () => {
     setIsSubmitting(true);
+    setRegistrationWarning('');
     try {
       const response = await sendRegistrationOtp(email.trim());
       const tokenValue =
@@ -333,10 +346,14 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
       setReturnToken(tokenValue);
       return true;
     } catch (error: unknown) {
-      Alert.alert(
-        'OTP Error',
-        getErrorMessage(error, 'Could not send verification code.')
-      );
+      const message = getErrorMessage(error, 'Could not send verification code.');
+      if (/\b429\b|too many requests?|rate.?limit|too frequently/i.test(message)) {
+        setRegistrationWarning(
+          'Too many verification code requests. Please wait a few minutes before requesting another code.'
+        );
+      } else {
+        Alert.alert('OTP Error', message);
+      }
       return false;
     } finally {
       setIsSubmitting(false);
@@ -349,6 +366,11 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
     else setStep((previous) => (previous - 1) as RegistrationStep);
   };
 
+  const handleEmailChange = (value: string) => {
+    setEmail(value);
+    setEmailWarning('');
+  };
+
   const handleNext = async () => {
     if (isSubmitting) return;
 
@@ -357,6 +379,11 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
         Alert.alert('Missing Info', 'Please fill in your name and email address.');
         return;
       }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        setEmailWarning('Enter a valid email address, such as name@example.com.');
+        return;
+      }
+      setEmailWarning('');
       setStep(2);
       return;
     }
@@ -431,10 +458,31 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
       setRegistrationStatus('Pending review');
       setStep(5);
     } catch (error: unknown) {
-      Alert.alert(
-        'Registration Failed',
-        getErrorMessage(error, 'Please check your OTP and try again.')
-      );
+      const message = getErrorMessage(error, 'Please check your OTP and try again.');
+      const isFileTooLarge = [
+        /\b413\b/i,
+        /payload too large|request entity too large/i,
+        /(?:file|upload|payload).{0,40}(?:too large|size.{0,15}(?:exceed|limit)|exceed.{0,20}size)/i,
+        /maximum.{0,20}(?:file )?size/i,
+      ].some((pattern) => pattern.test(message));
+      const isInvalidOtp = [
+        /(?:invalid|incorrect|wrong|expired).{0,20}(?:otp|verification code)/i,
+        /(?:otp|verification code).{0,20}(?:invalid|incorrect|wrong|expired|does not match)/i,
+        /(?:code|otp).{0,20}(?:does not match|doesn't match)/i,
+      ].some((pattern) => pattern.test(message));
+
+      if (isFileTooLarge) {
+        setRegistrationWarning(
+          'One or more files are too large. Choose smaller image or PDF files, then submit again.'
+        );
+        setStep(3);
+      } else if (isInvalidOtp) {
+        setRegistrationWarning(
+          'That verification code is incorrect or expired. Check the code in your email and try again.'
+        );
+      } else {
+        Alert.alert('Registration Failed', message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -548,6 +596,8 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
     registrationMode,
     registrationStatus,
     registrationError,
+    registrationWarning,
+    emailWarning,
     refreshRegistrationStatus,
     startNewRegistration,
     resubmissionReasons,
@@ -562,7 +612,7 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
     firstName,
     setFirstName,
     email,
-    setEmail,
+    setEmail: handleEmailChange,
     studentNo,
     setStudentNo,
     institute,

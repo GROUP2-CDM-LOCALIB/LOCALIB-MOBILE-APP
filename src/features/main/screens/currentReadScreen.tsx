@@ -17,6 +17,7 @@ import type { ReadTabScreenProps } from '../types/currentRead';
 
 export function ReadTabScreen({
   onSignOut,
+  onSidebarNavigate,
   onNavigateToSearch,
   onNavigateTab,
   onContinueReading,
@@ -41,6 +42,7 @@ export function ReadTabScreen({
       <StatusBar style="dark" />
       <TopNavigation
         onSignOut={onSignOut}
+        onSidebarNavigate={onSidebarNavigate}
         onSearchBarPress={onNavigateToSearch}
         showFilterPills={false}
       />

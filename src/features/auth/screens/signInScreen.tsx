@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Pressable,
   Text,
@@ -38,9 +38,28 @@ export function SignInScreen({
   const [studentNo, setStudentNo] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const passwordInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const [error, setError] = useState<AuthErrorType | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const handleSignIn = async () => {
+    if (isLoading) return;
+
+    setIsLoading(true);
+    try {
+      await logIn({
+        studentNo,
+        password,
+        setError,
+        onSuccess: () => {
+          if (onSignIn) onSignIn();
+        },
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <AuthHeaderLayout>
@@ -61,7 +80,10 @@ export function SignInScreen({
             <View className="bg-[#E9E4DC] rounded-[12px] px-4 py-3 mb-2 mt-6">
               <TextInput
                 value={studentNo}
-                onChangeText={setStudentNo}
+                onChangeText={(value) => setStudentNo(value.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordInputRef.current?.focus()}
                 placeholder="Student No."
                 placeholderTextColor="#8C867E"
                 autoCapitalize="none"
@@ -71,8 +93,11 @@ export function SignInScreen({
 
             <View className="flex-row items-center bg-[#E9E4DC] rounded-[12px] px-4 py-3 mb-3.5 mt-2">
               <TextInput
+                ref={passwordInputRef}
                 value={password}
                 onChangeText={setPassword}
+                returnKeyType="done"
+                onSubmitEditing={() => void handleSignIn()}
                 placeholder="Password"
                 placeholderTextColor="#8C867E"
                 secureTextEntry={!showPassword}
@@ -104,19 +129,7 @@ export function SignInScreen({
 
 <TouchableOpacity
   disabled={isLoading}
-  onPress={async () => {
-    setIsLoading(true);
-    await logIn({
-      studentNo,
-      password,
-      setError,
-      onSuccess: (token) => {
-        // Save the token if you need it for your own API, then move to the next screen
-        if (onSignIn) onSignIn();
-      },
-    });
-    setIsLoading(false);
-  }}
+  onPress={() => void handleSignIn()}
   activeOpacity={0.85}
   className={`rounded-[12px] py-4 items-center shadow-sm ${
     isLoading ? 'bg-[#8C867E]' : 'bg-[#5A4A28]'

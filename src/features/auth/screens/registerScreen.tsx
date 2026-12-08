@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  BackHandler,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -29,6 +28,25 @@ const FIELD_LABELS: Record<string, string> = {
   ovrf_photo: 'OVRF Document',
 };
 
+function RegistrationWarningNotice({ message }: { message: string }) {
+  return (
+    <View
+      accessibilityRole="alert"
+      className="flex-row items-start rounded-xl border border-[#E8C5C3] bg-[#FDF2F2] px-3 py-2.5 mb-4"
+    >
+      <Ionicons
+        name="warning-outline"
+        size={18}
+        color="#C83E37"
+        style={{ marginTop: 1 }}
+      />
+      <Text className="flex-1 ml-2 text-xs font-poppins-medium leading-5 text-[#8C2B26]">
+        {message}
+      </Text>
+    </View>
+  );
+}
+
 export function RegisterScreen({
   onBackToSignIn,
   onContactDesk,
@@ -39,6 +57,7 @@ export function RegisterScreen({
     registrationMode,
     registrationStatus,
     registrationError,
+    registrationWarning,
     refreshRegistrationStatus,
     startNewRegistration,
     resubmissionReasons,
@@ -52,6 +71,7 @@ export function RegisterScreen({
     firstName,
     setFirstName,
     email,
+    emailWarning,
     setEmail,
     studentNo,
     setStudentNo,
@@ -76,11 +96,27 @@ export function RegisterScreen({
     handleBack,
     handleNext,
   } = useRegisterForm({ onBackToSignIn });
+  const firstNameInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const emailInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    if (registrationMode !== 'new' || step >= 5) return;
+
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        handleBack();
+        return true;
+      }
+    );
+
+    return () => subscription.remove();
+  }, [handleBack, registrationMode, step]);
 
   // 1. Loading / Checking State
   if (registrationMode === 'checking') {
     return (
-      <AuthHeaderLayout>
+      <AuthHeaderLayout scrollContent={false}>
         <View className="flex-1 items-center justify-center px-6">
           <View className="w-14 h-14 rounded-full bg-[#EFECE6] items-center justify-center mb-4">
             <ActivityIndicator size="small" color="#4A3E20" />
@@ -99,11 +135,8 @@ export function RegisterScreen({
   // 2. Registration Status & Resubmission Views
   if (registrationMode !== 'new' && step !== 5) {
     return (
-      <AuthHeaderLayout>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          className="flex-1"
-        >
+      <AuthHeaderLayout scrollContent={false}>
+        <View className="flex-1">
           <View className="w-10 h-1 bg-[#D6D1C7] rounded-full self-center -mt-3 mb-4" />
 
           {/* ==================== RESUBMISSION MODE ==================== */}
@@ -435,19 +468,17 @@ export function RegisterScreen({
               </View>
             </Animated.View>
           )}
-        </KeyboardAvoidingView>
+        </View>
       </AuthHeaderLayout>
     );
   }
 
   // 3. Standard Multi-Step Registration Wizard
   return (
-    <AuthHeaderLayout>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        className="flex-1"
-      >
+    <AuthHeaderLayout scrollContent={false}>
+      <View className="flex-1">
         <ScrollView
+          className="flex-1"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between' }}
@@ -467,11 +498,17 @@ export function RegisterScreen({
                   </Text>
                 </View>
 
+                {emailWarning ? (
+                  <RegistrationWarningNotice message={emailWarning} />
+                ) : null}
+
                 <View className="gap-4">
                   <View className="bg-[#E9E4DC] rounded-[12px] px-4">
                     <TextInput
                       value={lastName}
                       onChangeText={setLastName}
+                      returnKeyType="next"
+                      onSubmitEditing={() => firstNameInputRef.current?.focus()}
                       placeholder="Last Name"
                       placeholderTextColor="#8C867E"
                       className="text-sm text-[#1E1C1A] py-3.5"
@@ -480,8 +517,11 @@ export function RegisterScreen({
 
                   <View className="bg-[#E9E4DC] rounded-[12px] px-4">
                     <TextInput
+                      ref={firstNameInputRef}
                       value={firstName}
                       onChangeText={setFirstName}
+                      returnKeyType="next"
+                      onSubmitEditing={() => emailInputRef.current?.focus()}
                       placeholder="First Name"
                       placeholderTextColor="#8C867E"
                       className="text-sm text-[#1E1C1A] py-3.5"
@@ -490,8 +530,11 @@ export function RegisterScreen({
 
                   <View className="bg-[#E9E4DC] rounded-[12px] px-4">
                     <TextInput
+                      ref={emailInputRef}
                       value={email}
                       onChangeText={setEmail}
+                      returnKeyType="go"
+                      onSubmitEditing={() => void handleNext()}
                       placeholder="Email Address"
                       placeholderTextColor="#8C867E"
                       keyboardType="email-address"
@@ -519,7 +562,10 @@ export function RegisterScreen({
                   <View className="bg-[#E9E4DC] rounded-[12px] px-4">
                     <TextInput
                       value={studentNo}
-                      onChangeText={setStudentNo}
+                      onChangeText={(value) => setStudentNo(value.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      returnKeyType="go"
+                      onSubmitEditing={() => void handleNext()}
                       placeholder="Student No."
                       placeholderTextColor="#8C867E"
                       className="text-sm text-[#1E1C1A] py-3.5"
@@ -585,6 +631,10 @@ export function RegisterScreen({
                     Document Verification
                   </Text>
                 </View>
+
+                {registrationWarning ? (
+                  <RegistrationWarningNotice message={registrationWarning} />
+                ) : null}
 
                 <View className="gap-4">
                   <View className="bg-[#E2DFD9] rounded-[16px] py-5 px-4 flex-row items-center justify-between">
@@ -716,6 +766,12 @@ export function RegisterScreen({
                   </Text>
                 </Text>
 
+                {registrationWarning ? (
+                  <View className="w-full mt-4">
+                    <RegistrationWarningNotice message={registrationWarning} />
+                  </View>
+                ) : null}
+
                 <Pressable
                   onPress={focusOtpInput}
                   className="flex-row justify-between w-full mt-7 px-1 gap-2"
@@ -838,7 +894,7 @@ export function RegisterScreen({
 
           {/* ========================== BOTTOM NAV =============================== */}
           {step < 5 && (
-            <View className="flex-row items-center justify-between pt-6 pb-2">
+            <View className="flex-row items-center justify-between pt-6 pb-2 mb-2">
               <TouchableOpacity
                 onPress={handleBack}
                 disabled={isSubmitting}
@@ -880,8 +936,7 @@ export function RegisterScreen({
             </View>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
-
+      </View>
       {/* ========================= DROPDOWN ================================= */}
       <Modal
         visible={activeDropdown !== null}

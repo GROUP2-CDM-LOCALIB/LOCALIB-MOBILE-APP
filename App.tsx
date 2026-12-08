@@ -1,6 +1,6 @@
 import "./global.css";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { BackHandler, Platform, ToastAndroid } from 'react-native';
+import { Alert, BackHandler, Platform, ToastAndroid } from 'react-native';
 import { LoadScreen } from './src/features/auth/screens/startScreen';
 import { SignInScreen } from './src/features/auth/screens/signInScreen';
 import { ForgotPasswordScreen } from './src/features/auth/screens/forgotPasswordScreen';
@@ -31,9 +31,10 @@ import type { ReadableBookItem } from './src/features/main/types/bookDetails';
 import { ProfileScreen } from './src/features/main/screens/profileScreen';
 import { ReadTabScreen } from './src/features/main/screens/currentReadScreen';
 import { SidebarRoute } from './src/features/main/components/sideBar';
-import { clearApiCache } from './src/features/main/api';
+import { clearApiCache, getSavedBooksDataApi } from './src/features/main/api';
 import { ProfileSettingScreen } from './src/features/main/screens/profileSetting';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { OfflineWarning } from './src/shared/components/OfflineWarning';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -56,6 +57,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppContent />
+      <OfflineWarning />
     </SafeAreaProvider>
   );
 }
@@ -225,7 +227,16 @@ function AppContent() {
   }
 
   if (currentScreen === 'ai') {
-    return <AiAssistantScreen onBack={() => goBack(previousScreen)} />;
+    return (
+      <AiAssistantScreen
+        onBack={() => goBack(previousScreen)}
+        onSelectBook={(book) => {
+          setSelectedBook(book);
+          setCurrentScreen('bookDetails');
+        }}
+        onSidebarNavigate={(route) => handleSidebarNavigation(route, previousScreen)}
+      />
+    );
   }
 
   if (currentScreen === 'dashboard') {
@@ -345,6 +356,7 @@ if (currentScreen === 'bookDetails' && selectedBook) {
     return (
       <ReadTabScreen
         onSignOut={handleSignOut}
+        onSidebarNavigate={(route) => handleSidebarNavigation(route)}
         onNavigateToSearch={() => setCurrentScreen('search')}
         onNavigateTab={handleTabNavigation}
         onContinueReading={(bookToRead) => {
@@ -356,9 +368,15 @@ if (currentScreen === 'bookDetails' && selectedBook) {
           setPreviousScreen('dashboard');
           setCurrentScreen('bookDetails');
         }}
-        onBrowseSaved={(savedList) => {
-          setSelectedCategory({ name: 'Saved Books', books: savedList });
-          setCurrentScreen('category');
+        onBrowseSaved={async () => {
+          try {
+            const { books } = await getSavedBooksDataApi();
+            setSelectedCategory({ name: 'Saved Books', books });
+            setCurrentScreen('category');
+          } catch (error) {
+            console.error('Failed to load saved books:', error);
+            Alert.alert('Unable to Load Saved Books', 'Please try again.');
+          }
         }}
         onOpenAi={() => handleOpenAi('dashboard')}
       />

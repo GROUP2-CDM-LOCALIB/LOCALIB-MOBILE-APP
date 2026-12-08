@@ -90,7 +90,7 @@ export function ProfileScreen(props: ProfileScreenProps) {
             </TouchableOpacity>
 
             <Text className="text-sm font-poppins-regular text-[#8C867E] text-center mt-3">
-              Version: v1.2.0-release
+              Version: v1.0
             </Text>
           </View>
         </ScrollView>

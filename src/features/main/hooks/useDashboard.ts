@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDashboardDataApi } from '../api';
 import type { MainTab } from '../components/bottomNavigation';
 import type { BookItem } from '../components/books';
@@ -23,33 +23,54 @@ export function useDashboard({
   const [dashboardData, setDashboardData] =
     useState<DashboardData>(EMPTY_DASHBOARD);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isMounted = useRef(true);
+
+  const loadDashboard = useCallback(async (forceRefresh = false) => {
+    if (forceRefresh) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+    }
+    setErrorMessage(null);
+
+    try {
+      const data = await getDashboardDataApi(forceRefresh);
+      if (isMounted.current) {
+        setDashboardData(data);
+        setHasLoaded(true);
+      }
+    } catch (error: unknown) {
+      console.error('Failed to load books from API:', error);
+      if (isMounted.current) {
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : 'Could not connect to Localib server.'
+        );
+      }
+    } finally {
+      if (isMounted.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, []);
+
+  const handleRefresh = useCallback(() => {
+    void loadDashboard(true);
+  }, [loadDashboard]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    getDashboardDataApi()
-      .then((data) => {
-        if (isMounted) setDashboardData(data);
-      })
-      .catch((error: unknown) => {
-        console.error('Failed to load books from API:', error);
-        if (isMounted) {
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'Could not connect to Localib server.'
-          );
-        }
-      })
-      .finally(() => {
-        if (isMounted) setIsLoading(false);
-      });
+    isMounted.current = true;
+    void loadDashboard();
 
     return () => {
-      isMounted = false;
+      isMounted.current = false;
     };
-  }, []);
+  }, [loadDashboard]);
 
   const handleBrowseSavedBooks = useCallback(() => {
     onSelectCategory?.('Saved Books', dashboardData.savedBooks);
@@ -81,10 +102,13 @@ export function useDashboard({
     categories: dashboardData.categories,
     errorMessage,
     handleBrowseSavedBooks,
+    handleRefresh,
     handleSelectBook,
     handleSelectCategory,
     handleTabPress,
+    hasLoaded,
     isLoading,
+    isRefreshing,
     savedBooks: dashboardData.savedBooks,
     setActiveFilterTab,
     topReadBooks: dashboardData.topReadBooks,

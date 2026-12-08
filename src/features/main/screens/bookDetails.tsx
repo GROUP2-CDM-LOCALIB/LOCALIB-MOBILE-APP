@@ -72,7 +72,7 @@ export function BookDetails(props: BookDetailsProps) {
         <BookDetailsHeader
           category={book.category}
           isSaved={isSaved}
-          onBack={onBack}
+          onBack={onBack} 
           onToggleBookmark={handleToggleBookmark}
         />
         <BookDetailsHero book={book} isSaved={isSaved} />

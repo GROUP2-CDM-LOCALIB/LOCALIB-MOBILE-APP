@@ -223,6 +223,24 @@ export function SearchResults({
               >
                 {book.author}
               </Text>
+              {(book.category || book.yearPublished) && (
+                <Text
+                  numberOfLines={1}
+                  className="text-[9px] font-poppins-medium text-[#8C6D1F] mt-0.5"
+                >
+                  {[book.category, book.yearPublished]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              )}
+              {book.readCount !== undefined && (
+                <Text
+                  numberOfLines={1}
+                  className="text-[9px] font-poppins-regular text-[#7A756D] mt-0.5"
+                >
+                  {book.readCount.toLocaleString()} reads
+                </Text>
+              )}
             </TouchableOpacity>
           ))}
         </View>

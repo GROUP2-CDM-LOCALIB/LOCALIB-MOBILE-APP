@@ -280,7 +280,7 @@ export function SavedQueueSection({
         </View>
         {books.length > 0 && (
           <TouchableOpacity
-            onPress={() => onBrowseSaved?.(books)}
+            onPress={() => onBrowseSaved?.()}
             activeOpacity={0.7}
           >
             <Text className="text-xs font-poppins-medium text-[#7A756D]">

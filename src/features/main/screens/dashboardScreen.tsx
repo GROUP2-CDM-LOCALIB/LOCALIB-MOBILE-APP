@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { BottomNavigation } from '../components/bottomNavigation';
 import {
@@ -20,10 +20,13 @@ export function DashboardScreen(props: DashboardScreenProps) {
     categories,
     errorMessage,
     handleBrowseSavedBooks,
+    handleRefresh,
     handleSelectBook,
     handleSelectCategory,
     handleTabPress,
+    hasLoaded,
     isLoading,
+    isRefreshing,
     savedBooks,
     setActiveFilterTab,
     topReadBooks,
@@ -50,27 +53,50 @@ export function DashboardScreen(props: DashboardScreenProps) {
 
       {isLoading ? (
         <DashboardLoadingState />
-      ) : errorMessage ? (
-        <DashboardErrorState message={errorMessage} />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 95 }}
+          contentContainerStyle={{
+            paddingBottom: 95,
+            flexGrow: errorMessage && !hasLoaded ? 1 : undefined,
+          }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor="#6E5C2E"
+              colors={['#6E5C2E']}
+              progressBackgroundColor="#FAF9F5"
+            />
+          }
         >
-          <DashboardSavedBooks
-            books={savedBooks}
-            onBrowseMore={handleBrowseSavedBooks}
-            onSelectBook={handleSelectBook}
-          />
-          <DashboardFeaturedBooks
-            books={topReadBooks}
-            onSelectBook={handleSelectBook}
-          />
-          <DashboardCategories
-            categories={categories}
-            onSelectCategory={handleSelectCategory}
-            onSelectBook={handleSelectBook}
-          />
+          {errorMessage && !hasLoaded ? (
+            <DashboardErrorState message={errorMessage} />
+          ) : (
+            <>
+              {errorMessage ? (
+                <View className="mx-5 mt-4 rounded-xl bg-[#F4E8E5] px-4 py-3">
+                  <Text className="text-xs font-poppins-medium text-[#7A3F35]">
+                    Refresh failed: {errorMessage}
+                  </Text>
+                </View>
+              ) : null}
+              <DashboardSavedBooks
+                books={savedBooks}
+                onBrowseMore={handleBrowseSavedBooks}
+                onSelectBook={handleSelectBook}
+              />
+              <DashboardFeaturedBooks
+                books={topReadBooks}
+                onSelectBook={handleSelectBook}
+              />
+              <DashboardCategories
+                categories={categories}
+                onSelectCategory={handleSelectCategory}
+                onSelectBook={handleSelectBook}
+              />
+            </>
+          )}
         </ScrollView>
       )}
 

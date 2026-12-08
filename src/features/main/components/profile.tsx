@@ -63,7 +63,7 @@ export function ProfileIdentity({
       <View className="mt-4 bg-[#FAF9F5] border border-[#E6E0D4] rounded-2xl px-3.5 py-2.5 flex-row items-center justify-between">
         <Text
           numberOfLines={1}
-          className="text-sm font-poppins-semibold text-[#3B3731] flex-1 pr-2"
+          className="text-sm font-poppins-medium capitalize text-[#3B3731] flex-1 pr-2"
         >
           {profile.program}
         </Text>

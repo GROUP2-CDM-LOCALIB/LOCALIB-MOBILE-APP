@@ -25,7 +25,7 @@ export function CategoryScreen({
 }: CategoryScreenProps) {
   const {
     displayedBooks,
-    handleTabPress,
+    handleTabPress, 
     selectedFilter,
     setSelectedFilter,
     activeRoute,

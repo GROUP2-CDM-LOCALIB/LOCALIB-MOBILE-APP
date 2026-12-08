@@ -34,7 +34,7 @@ export function BottomNavigation({
   return (
 
     <View
-      className="bg-[#FAF9F5] border-t border-[#ECE7DC]"
+      className="bg-[#F3EFE4] border-t border-[#ECE7DC]"
       style={{ paddingBottom: insets.bottom }}
     >
 

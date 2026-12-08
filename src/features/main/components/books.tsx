@@ -16,6 +16,8 @@ export interface BookItem {
   cover?: ImageSourcePropType;
   isSaved?: boolean;
   description?: string; 
+  readCount?: number;
+  yearPublished?: string;
 }
 
 interface BookCardProps {

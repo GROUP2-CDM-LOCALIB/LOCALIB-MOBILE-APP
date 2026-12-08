@@ -218,7 +218,7 @@ export function AiConversationSidebar({
                 Localib
               </Text>
               <Text className="text-xs font-poppins-regular text-[#8C867E] ml-1.5">
-                • v1.1
+                • v1.0
               </Text>
             </View>
           </View>

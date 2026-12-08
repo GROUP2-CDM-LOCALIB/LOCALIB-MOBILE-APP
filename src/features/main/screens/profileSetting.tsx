@@ -32,6 +32,7 @@ export function ProfileSettingScreen({
       <StatusBar style="dark" />
       <TopNavigation
         onSignOut={onSignOut}
+        onSidebarNavigate={() => onBack?.()}
         showSearchBar={false}
         showMenuButton={false}
         showFilterPills={false}

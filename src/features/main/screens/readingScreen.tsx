@@ -27,6 +27,7 @@ export function ReadingScreen({ book, onBack }: ReadingScreenProps) {
     enterFocusMode,
     exitFocusMode,
     fetchedPdfUrl,
+    hasPdfLoadError,
     handleJumpSubmit,
     handlePdfMessage,
     handleRemovePageBookmark,
@@ -124,13 +125,24 @@ export function ReadingScreen({ book, onBack }: ReadingScreenProps) {
               PDF File Unavailable
             </Text>
             <Text className="text-xs font-poppins-regular text-[#7A756D] text-center mt-1.5 leading-5">
-              This catalogue entry could not be downloaded inline.
+              {hasPdfLoadError
+                ? "We couldn't download this book. Please check your connection and try again."
+                : 'This catalogue entry could not be downloaded inline.'}
             </Text>
+            <TouchableOpacity
+              onPress={reloadPdf}
+              activeOpacity={0.85}
+              className="mt-5 bg-[#4A3E20] px-6 py-3 rounded-full"
+            >
+              <Text className="text-xs font-poppins-semibold text-white">
+                Try Again
+              </Text>
+            </TouchableOpacity>
             {fetchedPdfUrl ? (
               <TouchableOpacity
                 onPress={openExternalPdf}
                 activeOpacity={0.85}
-                className="mt-5 bg-[#1E1C1A] px-6 py-3 rounded-full"
+                className="mt-3 bg-[#1E1C1A] px-6 py-3 rounded-full"
               >
                 <Text className="text-xs font-poppins-semibold text-white">
                   Open in External Reader
@@ -140,7 +152,7 @@ export function ReadingScreen({ book, onBack }: ReadingScreenProps) {
               <TouchableOpacity
                 onPress={onBack}
                 activeOpacity={0.85}
-                className="mt-5 bg-[#4A3E20] px-6 py-3 rounded-full"
+                className="mt-3 bg-[#4A3E20] px-6 py-3 rounded-full"
               >
                 <Text className="text-xs font-poppins-semibold text-white">
                   Back to Details

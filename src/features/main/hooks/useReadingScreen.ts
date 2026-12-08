@@ -21,6 +21,7 @@ export function useReadingScreen(book: ReadableBookItem) {
   );
   const [pdfBase64, setPdfBase64] = useState<string | null>(null);
   const [isFetchingUrl, setIsFetchingUrl] = useState(true);
+  const [hasPdfLoadError, setHasPdfLoadError] = useState(false);
   const [isPdfReady, setIsPdfReady] = useState(false);
   const [webKey, setWebKey] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -59,6 +60,7 @@ export function useReadingScreen(book: ReadableBookItem) {
 
     async function loadReadableBook() {
       setIsFetchingUrl(true);
+      setHasPdfLoadError(false);
       setPdfBase64(null);
       setIsPdfReady(false);
 
@@ -71,9 +73,13 @@ export function useReadingScreen(book: ReadableBookItem) {
         const base64 = await downloadBookPdfApi(url);
         if (!isMounted) return;
         setPdfBase64(base64);
-        await recordBookReadHistory(book.id);
-      } catch (error) {
-        console.error('Failed to load PDF inline:', error);
+        try {
+          await recordBookReadHistory(book.id);
+        } catch (error) {
+          console.error('Failed to record book read history:', error);
+        }
+      } catch {
+        if (isMounted) setHasPdfLoadError(true);
       } finally {
         if (isMounted) setIsFetchingUrl(false);
       }
@@ -261,6 +267,7 @@ export function useReadingScreen(book: ReadableBookItem) {
   }
 
   function reloadPdf() {
+    setHasPdfLoadError(false);
     setIsPdfReady(false);
     setWebKey((key) => key + 1);
   }
@@ -277,6 +284,7 @@ export function useReadingScreen(book: ReadableBookItem) {
     enterFocusMode: () => setIsFocusMode(true),
     exitFocusMode: () => setIsFocusMode(false),
     fetchedPdfUrl,
+    hasPdfLoadError,
     handleJumpSubmit,
     handlePdfMessage,
     handleRemovePageBookmark,

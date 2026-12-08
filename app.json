@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Localib",
-    "slug": "LOCALIB-MOBILE-APP",
+    "slug": "Localib",
     "owner": "renceuentro",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -25,7 +25,9 @@
     },
     "plugins": [
       "expo-font",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "@react-native-firebase/app",
+      "@react-native-firebase/app-check"
     ],
     "extra": {
       "eas": {

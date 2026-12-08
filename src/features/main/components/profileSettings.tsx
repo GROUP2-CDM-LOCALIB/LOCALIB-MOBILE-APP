@@ -164,14 +164,20 @@ export function ProfileSettingsContact({
             Phone Number
           </Text>
           <View className="flex-row items-center gap-2">
-            <TextInput
-              value={phone}
-              onChangeText={onChangePhone}
-              keyboardType="phone-pad"
-              placeholder="Phone number"
-              placeholderTextColor="#9A948B"
-              className="flex-1 h-12 bg-[#F3EFE4] border border-[#E2DAD0] rounded-2xl px-3.5 text-sm text-[#1E1C1A]"
-            />
+            <View className="flex-1 h-12 flex-row items-center bg-[#F3EFE4] border border-[#E2DAD0] rounded-2xl px-3.5">
+              <Text className="text-sm font-poppins-medium text-[#5C5346] mr-2">
+                +63
+              </Text>
+              <TextInput
+                value={phone}
+                onChangeText={onChangePhone}
+                keyboardType="number-pad"
+                maxLength={10}
+                placeholder="9XXXXXXXXX"
+                placeholderTextColor="#9A948B"
+                className="flex-1 h-full text-sm text-[#1E1C1A]"
+              />
+            </View>
             <TouchableOpacity
               onPress={onSavePhone}
               disabled={savingPhone}
@@ -187,6 +193,9 @@ export function ProfileSettingsContact({
               )}
             </TouchableOpacity>
           </View>
+          <Text className="text-[11px] font-poppins-regular text-[#7A756D] mt-1.5">
+            Enter 10 digits after +63.
+          </Text>
         </View>
       </View>
     </View>

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import LocalibLogo from '../../../../assets/3.svg';
 import {
   getFeaturedBooksByCategory,
-  getSavedBooksApi,
+  getSavedBooksDataApi,
   getStudentProfile,
 } from '../api';
 import { BookItem } from './books';
@@ -44,6 +44,19 @@ function formatYearLabel(rawYear?: string): string {
     '2023': '4th Year',
   };
   return map[yearOnly] || yearOnly;
+}
+
+function parseReadCount(...values: unknown[]): number | undefined {
+  for (const value of values) {
+    const readCount =
+      typeof value === 'number'
+        ? value
+        : typeof value === 'string' && value.trim()
+          ? Number(value)
+          : NaN;
+    if (Number.isFinite(readCount)) return readCount;
+  }
+  return undefined;
 }
 
 interface SideBarProps {
@@ -97,9 +110,12 @@ export function SideBar({
 
     async function loadDrawerData() {
       try {
-        const [profileData, savedIds, featuredRes] = await Promise.all([
+        const [profileData, savedData, featuredRes] = await Promise.all([
           getStudentProfile().catch(() => null),
-          getSavedBooksApi().catch(() => [] as string[]),
+          getSavedBooksDataApi().catch((error: unknown) => {
+            console.error('Failed to load saved books for sidebar:', error);
+            return { books: [], count: 0 };
+          }),
           getFeaturedBooksByCategory().catch(() => ({ categories: [] })),
         ]);
 
@@ -131,7 +147,6 @@ export function SideBar({
 
         const rawCats: any[] = featuredRes?.categories || [];
         const formattedCats: SidebarCategoryItem[] = rawCats
-          .slice(0, 4)
           .map((cat: any, idx: number) => {
             const catName = cat.name || `Shelf ${idx + 1}`;
             const books: BookItem[] = (cat.books || []).map(
@@ -154,6 +169,11 @@ export function SideBar({
                   category: catName,
                   cover: fullCoverUrl ? { uri: fullCoverUrl } : undefined,
                   isSaved: Boolean(b.is_saved ?? b.isSaved),
+                  readCount: parseReadCount(
+                    b.readCount,
+                    b.read_count,
+                    b.reads
+                  ),
                 };
               }
             );
@@ -166,18 +186,8 @@ export function SideBar({
           });
 
         setCategoriesList(formattedCats);
-        setLiveSavedCount(savedIds.length);
-
-        const allBooksMap = new Map<string, BookItem>();
-        formattedCats.forEach((c) =>
-          c.books.forEach((b) => allBooksMap.set(b.id, { ...b, isSaved: true }))
-        );
-
-        const matchedSaved: BookItem[] = savedIds
-          .map((id) => allBooksMap.get(id))
-          .filter(Boolean) as BookItem[];
-
-        setSavedBooksList(matchedSaved);
+        setLiveSavedCount(savedData.count);
+        setSavedBooksList(savedData.books);
       } catch (err) {
         console.log('Sidebar data load error:', err);
       }
@@ -235,9 +245,12 @@ export function SideBar({
               width: DRAWER_WIDTH,
               transform: [{ translateX: slideAnim }],
             }}
-            className="h-full bg-[#FAF9F5] pt-14 pb-7 px-5 justify-between shadow-xl"
+            className="h-full bg-[#FAF9F5] pt-14 pb-7 px-5 shadow-xl"
           >
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              className="flex-1"
+              showsVerticalScrollIndicator={false}
+            >
               {/* logo */}
               <View className="flex-row items-center justify-between mb-5">
                 <View className="flex-row items-center">
@@ -303,12 +316,12 @@ export function SideBar({
                 </View>
 
                 <View className="flex-row flex-wrap items-center gap-1.5 mt-3.5">
-                  <View className="bg-[#FAF9F5] px-3 py-1 rounded-full border border-[#E6E0D4]">
+                  <View className="bg-[#FAF9F5] px-2 py-1 rounded-full border border-[#E6E0D4]">
                     <Text
                       numberOfLines={1}
-                      className="text-xs font-poppins-semibold text-[#3B3731]"
+                      className="text-xs font-poppins-medium capitalize text-[#3B3731]"
                     >
-                      {profileYearLevel} • {profileProgram}
+                      {profileProgram}
                     </Text>
                   </View>
 
@@ -466,6 +479,9 @@ export function SideBar({
                 </View>
               )}
 
+            </ScrollView>
+
+            <View className="pt-3.5">
               {/* more */}
               <Text className="text-xs font-poppins-semibold tracking-wider text-[#8C867E] uppercase mb-2 px-1">
                 More
@@ -502,20 +518,19 @@ export function SideBar({
                     </Text>
                   </View>
                 </TouchableOpacity>
-
               </View>
-            </ScrollView>
 
-            {/* footer */}
-            <View className="items-center pt-3.5 border-t border-[#ECE7DC]">
-              <View className="flex-row items-center">
-                <LocalibLogo width={15} height={15} />
-                <Text className="text-xs font-poppins-semibold text-[#5C5346] ml-1.5">
-                  Localib
-                </Text>
-                <Text className="text-xs font-poppins-regular text-[#8C867E] ml-1.5">
-                  • v1.2
-                </Text>
+              {/* footer */}
+              <View className="items-center pt-3.5 border-t border-[#ECE7DC]">
+                <View className="flex-row items-center">
+                  <LocalibLogo width={15} height={15} />
+                  <Text className="text-xs font-poppins-semibold text-[#5C5346] ml-1.5">
+                    Localib
+                  </Text>
+                  <Text className="text-xs font-poppins-regular text-[#8C867E] ml-1.5">
+                    • v1.0
+                  </Text>
+                </View>
               </View>
             </View>
           </Animated.View>

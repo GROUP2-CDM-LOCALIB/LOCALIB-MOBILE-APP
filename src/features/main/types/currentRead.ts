@@ -1,6 +1,7 @@
 import type { MainTab } from '../components/bottomNavigation';
 import type { BookItem } from '../components/books';
 import type { ReadableBookItem } from './bookDetails';
+import type { SidebarRoute } from '../components/sideBar';
 
 export interface ActiveReadingItem extends ReadableBookItem {
   currentPage: number;
@@ -11,11 +12,12 @@ export interface ActiveReadingItem extends ReadableBookItem {
 
 export interface ReadTabScreenProps {
   onSignOut?: () => void;
+  onSidebarNavigate?: (route: SidebarRoute) => void;
   onNavigateToSearch?: () => void;
   onNavigateTab?: (tab: MainTab) => void;
   onContinueReading?: (book: ReadableBookItem) => void;
   onSelectBookDetails?: (book: BookItem) => void;
-  onBrowseSaved?: (books: BookItem[]) => void;
+  onBrowseSaved?: () => void;
   onOpenAi?: () => void;
 }
 
@@ -32,6 +34,6 @@ export interface ReadingHistorySectionProps {
 
 export interface SavedQueueSectionProps {
   books: ReadableBookItem[];
-  onBrowseSaved?: (books: BookItem[]) => void;
+  onBrowseSaved?: () => void;
   onSelectBookDetails?: (book: BookItem) => void;
 }

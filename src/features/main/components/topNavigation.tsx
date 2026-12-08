@@ -137,13 +137,7 @@ export function TopNavigation({
 
         {/* display name */}
         <TouchableOpacity
-          onPress={() => {
-            if (onSidebarNavigate) {
-              onSidebarNavigate('profile');
-            } else {
-              onSignOut?.();
-            }
-          }}
+          onPress={() => onSidebarNavigate?.('profile')}
           activeOpacity={0.8}
           className="flex-row items-center bg-[#FAF9F5]/90 border border-[#B88F48]/40 pl-3 pr-1.5 py-1 rounded-full max-w-[185px] shadow-xs"
         >

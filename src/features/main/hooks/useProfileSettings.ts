@@ -24,6 +24,17 @@ function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
+function getPhilippinesPhoneDigits(value: string) {
+  let digits = value.replace(/\D/g, '');
+  if (value.trim().startsWith('+63')) {
+    digits = digits.slice(2);
+  } else if (digits.length > 10 && digits.startsWith('63')) {
+    digits = digits.slice(2);
+  }
+  if (digits.length > 10 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
 export function useProfileSettings({ onSignOut }: ProfileSettingScreenProps) {
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [fullName, setFullName] = useState('Student Reader');
@@ -57,7 +68,7 @@ export function useProfileSettings({ onSignOut }: ProfileSettingScreenProps) {
         setAvatarUrl(profile.avatarUrl);
         setPrimaryEmail(profile.primaryEmail);
         setExtraEmail(profile.extraEmail);
-        setPhone(profile.phone);
+        setPhone(getPhilippinesPhoneDigits(profile.phone));
       })
       .catch((error: unknown) => {
         console.error('Failed to load profile settings:', error);
@@ -157,14 +168,17 @@ export function useProfileSettings({ onSignOut }: ProfileSettingScreenProps) {
 
   const handleSavePhone = useCallback(async () => {
     const cleanPhone = phone.trim();
-    if (!cleanPhone) {
-      Alert.alert('Missing Phone', 'Enter a phone number.');
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      Alert.alert(
+        'Invalid Phone Number',
+        'Enter 10 digits after +63 to save a valid Philippine phone number.'
+      );
       return;
     }
 
     setSavingPhone(true);
     try {
-      await addStudentPhoneApi(cleanPhone);
+      await addStudentPhoneApi(`+63${cleanPhone}`);
       Alert.alert('Saved', 'Phone number updated.');
     } catch (error: unknown) {
       Alert.alert('Failed', getErrorMessage(error, 'Could not save phone number.'));
@@ -172,6 +186,10 @@ export function useProfileSettings({ onSignOut }: ProfileSettingScreenProps) {
       setSavingPhone(false);
     }
   }, [phone]);
+
+  const handleChangePhone = useCallback((value: string) => {
+    setPhone(getPhilippinesPhoneDigits(value));
+  }, []);
 
   const handleConfirmOtp = useCallback(async () => {
     const cleanOtp = otpCode.trim();
@@ -360,7 +378,7 @@ export function useProfileSettings({ onSignOut }: ProfileSettingScreenProps) {
     loggingOutOthers,
     onChangeExtraEmail: setExtraEmail,
     onChangeOtpCode: setOtpCode,
-    onChangePhone: setPhone,
+    onChangePhone: handleChangePhone,
     onChangePrimaryEmail: setPrimaryEmail,
     onDeactivateAccount: handleDeactivateAccount,
     onLogoutOtherDevices: handleLogoutOtherDevices,

@@ -10,7 +10,7 @@ export function useCategoryScreen({
 }: Pick<
   CategoryScreenProps,
   'books' | 'categoryName' | 'onNavigateTab'
->) {
+>) { 
   const [selectedFilter, setSelectedFilter] =
     useState<CategorySortFilter>('A-Z');
 
