@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -86,7 +86,9 @@ export function SideBar({
   program = 'Student',
   roleLabel = 'Student',
 }: SideBarProps) {
-  const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
+  const [slideAnim] = useState(
+    () => new Animated.Value(-DRAWER_WIDTH)
+  );
 
   const [profileName, setProfileName] = useState(userName);
   const [profileStudentId, setProfileStudentId] = useState(studentId);

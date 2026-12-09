@@ -1,23 +1,18 @@
 {
   "expo": {
     "name": "Localib",
-    "slug": "Localib",
+    "slug": "LOCALIB-MOBILE-APP",
     "owner": "renceuentro",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/LocalibIcon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "package": "com.renceuentro.localib",
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
+      "googleServicesFile": "./google-services.json",
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -27,7 +22,8 @@
       "expo-font",
       "expo-splash-screen",
       "@react-native-firebase/app",
-      "@react-native-firebase/app-check"
+      "@react-native-firebase/app-check",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {

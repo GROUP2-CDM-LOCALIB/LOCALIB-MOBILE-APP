@@ -31,10 +31,7 @@ export function useDashboard({
   const loadDashboard = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) {
       setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
     }
-    setErrorMessage(null);
 
     try {
       const data = await getDashboardDataApi(forceRefresh);
@@ -60,11 +57,14 @@ export function useDashboard({
   }, []);
 
   const handleRefresh = useCallback(() => {
+    setErrorMessage(null);
     void loadDashboard(true);
   }, [loadDashboard]);
 
   useEffect(() => {
     isMounted.current = true;
+    // The initial load does not update state until the API request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadDashboard();
 
     return () => {

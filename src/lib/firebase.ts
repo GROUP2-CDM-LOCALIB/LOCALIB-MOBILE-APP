@@ -14,6 +14,48 @@ import {
 } from "firebase/auth";
 import ReactNativeAsyncStorage from "@react-native-async-storage/async-storage";
 
+import {
+  getToken,
+  initializeAppCheck,
+  type AppCheck,
+} from '@react-native-firebase/app-check';
+import { getApp as getNativeApp } from '@react-native-firebase/app';
+
+let appCheckInstance: AppCheck | null = null;
+
+export async function initMobileAppCheck(): Promise<AppCheck> {
+  if (appCheckInstance) return appCheckInstance;
+
+  appCheckInstance = await initializeAppCheck(getNativeApp(), {
+    provider: {
+      providerOptions: {
+        android: {
+          provider: __DEV__ ? 'debug' : 'playIntegrity',
+          // Optional: if you have a fixed debug token from Firebase Console, paste it here:
+          // debugToken: 'YOUR-DEBUG-TOKEN-FROM-FIREBASE',
+        },
+        apple: {
+          provider: __DEV__ ? 'debug' : 'appAttestWithDeviceCheckFallback',
+        },
+      },
+    },
+    isTokenAutoRefreshEnabled: true,
+  });
+
+  return appCheckInstance;
+}
+
+export async function getAppCheckToken(): Promise<string | null> {
+  try {
+    const instance = await initMobileAppCheck();
+    const { token } = await getToken(instance, true);
+    return token || null;
+  } catch (error) {
+    console.log('Failed to get App Check token:', error);
+    return null;
+  }
+}
+
 // Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyDSw6oFRONZWKQo5kdmCumW1Qb_YUxGTJg",
@@ -39,7 +81,6 @@ try {
 }
 
 export const auth = authInstance;
-
 
 
 

@@ -25,10 +25,16 @@ const FIELD_LABELS: Record<string, string> = {
   year: 'Year Level',
   id_photo: 'Student ID Photo',
   id_selfie: 'Selfie with Student ID',
-  ovrf_photo: 'OVRF Document',
+  ovrf_photo: 'OVRF Image',
 };
 
-function RegistrationWarningNotice({ message }: { message: string }) {
+function RegistrationWarningNotice({
+  message,
+  title,
+}: {
+  message: string;
+  title: string;
+}) {
   return (
     <View
       accessibilityRole="alert"
@@ -40,9 +46,14 @@ function RegistrationWarningNotice({ message }: { message: string }) {
         color="#C83E37"
         style={{ marginTop: 1 }}
       />
-      <Text className="flex-1 ml-2 text-xs font-poppins-medium leading-5 text-[#8C2B26]">
-        {message}
-      </Text>
+      <View className="flex-1 ml-2">
+        <Text className="text-xs font-poppins-semibold text-[#8C2B26]">
+          {title}
+        </Text>
+        <Text className="text-xs font-poppins-medium leading-5 text-[#8C2B26]">
+          {message}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -148,6 +159,13 @@ export function RegisterScreen({
               contentContainerStyle={{ flexGrow: 1, paddingBottom: 16 }}
             >
               <Animated.View entering={FadeIn.duration(300)} className="flex-1">
+                {registrationWarning ? (
+                  <RegistrationWarningNotice
+                    title="Upload issue"
+                    message={registrationWarning}
+                  />
+                ) : null}
+
                 {/* Header */}
                 <View className="items-center mb-5">
                   <View className="w-14 h-14 rounded-full bg-[#FDF2F2] border border-[#E8C5C3] items-center justify-center mb-3">
@@ -235,7 +253,9 @@ export function RegisterScreen({
                                 className="text-xs font-poppins-semibold text-[#1E1C1A] ml-2 flex-1"
                               >
                                 {selectedFile?.name ||
-                                  'Choose replacement document'}
+                                  (field === 'ovrf_photo'
+                                    ? 'Choose replacement image'
+                                    : 'Choose replacement document')}
                               </Text>
                             </View>
                             <Text className="text-xs font-poppins-bold text-[#4A3E20]">
@@ -499,7 +519,10 @@ export function RegisterScreen({
                 </View>
 
                 {emailWarning ? (
-                  <RegistrationWarningNotice message={emailWarning} />
+                  <RegistrationWarningNotice
+                    title="Email issue"
+                    message={emailWarning}
+                  />
                 ) : null}
 
                 <View className="gap-4">
@@ -633,7 +656,10 @@ export function RegisterScreen({
                 </View>
 
                 {registrationWarning ? (
-                  <RegistrationWarningNotice message={registrationWarning} />
+                  <RegistrationWarningNotice
+                    title="Upload issue"
+                    message={registrationWarning}
+                  />
                 ) : null}
 
                 <View className="gap-4">
@@ -706,15 +732,20 @@ export function RegisterScreen({
                   <View className="bg-[#E2DFD9] rounded-[16px] py-5 px-4 flex-row items-center justify-between">
                     <View className="flex-row items-center flex-1 pr-2">
                       <View className="w-10 h-10 rounded-full bg-[#EFECE6] items-center justify-center mr-3">
-                        <Ionicons name="document-text-outline" size={19} color="#1E1C1A" />
+                        <Ionicons name="image-outline" size={19} color="#1E1C1A" />
                       </View>
                       <View className="flex-1">
                         <Text className="text-sm font-poppins-semibold text-[#1E1C1A]">
-                          OVRF Document
+                          OVRF Image
                         </Text>
                         {ovrfFile && (
                           <Text numberOfLines={1} className="text-xs text-[#7A756D]">
                             {ovrfFile.name}
+                          </Text>
+                        )}
+                        {!ovrfFile && (
+                          <Text className="text-xs text-[#7A756D]">
+                            Image only; PDFs are not accepted
                           </Text>
                         )}
                       </View>
@@ -731,7 +762,7 @@ export function RegisterScreen({
                         color="#4A3E20"
                       />
                       <Text className="text-xs font-poppins-semibold text-[#1E1C1A] ml-1">
-                        {ovrfFile ? 'Uploaded' : 'Attach'}
+                        {ovrfFile ? 'Uploaded' : 'Attach Image'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -768,7 +799,10 @@ export function RegisterScreen({
 
                 {registrationWarning ? (
                   <View className="w-full mt-4">
-                    <RegistrationWarningNotice message={registrationWarning} />
+                    <RegistrationWarningNotice
+                      title="Registration issue"
+                      message={registrationWarning}
+                    />
                   </View>
                 ) : null}
 

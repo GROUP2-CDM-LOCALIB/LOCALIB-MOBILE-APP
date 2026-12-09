@@ -21,7 +21,7 @@ import {
   YEAR_MAP,
 } from './register.constants';
 import {
-  pickOvrfDocument,
+  pickOvrfImage,
   pickStudentIdImage,
   snapSelfieWithId,
 } from './register.utils';
@@ -142,6 +142,65 @@ function getRegistrationStatusDetails(value: unknown): {
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
+}
+
+function getRegistrationFailure(error: unknown): {
+  message: string;
+  isFileTooLarge: boolean;
+  isInvalidImage: boolean;
+  isInvalidOtp: boolean;
+} {
+  const rawMessage = getErrorMessage(
+    error,
+    'Could not complete the registration. Please try again.'
+  );
+  const jsonStart = rawMessage.indexOf('{');
+  let message = rawMessage;
+
+  if (jsonStart >= 0) {
+    try {
+      const response = asRecord(JSON.parse(rawMessage.slice(jsonStart)));
+      const responseError = asRecord(response?.error);
+      const serverMessage =
+        responseError?.message ??
+        responseError?.detail ??
+        response?.message ??
+        response?.detail;
+      message =
+        typeof serverMessage === 'string' &&
+        serverMessage.trim()
+          ? serverMessage.trim()
+          : 'The server returned an unexpected error. Please try again.';
+    } catch {
+      message =
+        jsonStart === 0
+          ? 'The server returned an unexpected error. Please try again.'
+          : rawMessage.slice(0, jsonStart).trim();
+    }
+  } else {
+    message = rawMessage
+      .replace(/^Registration(?: resubmission)? failed \(\d+\):\s*/i, '')
+      .trim();
+  }
+
+  return {
+    message:
+      message || 'Could not complete the registration. Please try again.',
+    isFileTooLarge: [
+      /\b413\b/i,
+      /payload too large|request entity too large/i,
+      /(?:file|upload|payload).{0,40}(?:too large|size.{0,15}(?:exceed|limit)|exceed.{0,20}size)/i,
+      /maximum.{0,20}(?:file )?size/i,
+    ].some((pattern) => pattern.test(rawMessage)),
+    isInvalidImage: /invalid image|unsupported image|not a valid image|file must be an image/i.test(
+      `${rawMessage} ${message}`
+    ),
+    isInvalidOtp: [
+      /(?:invalid|incorrect|wrong|expired).{0,20}(?:otp|verification code)/i,
+      /(?:otp|verification code).{0,20}(?:invalid|incorrect|wrong|expired|does not match)/i,
+      /(?:code|otp).{0,20}(?:does not match|doesn't match)/i,
+    ].some((pattern) => pattern.test(`${rawMessage} ${message}`)),
+  };
 }
 
 function getRegistrationAccessToken(response: unknown): string {
@@ -301,10 +360,16 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
   };
 
   const handlePickOvrf = async () => {
-    const file = await pickOvrfDocument();
-    if (file) {
-      setOvrfFile(file);
-      setRegistrationWarning('');
+    try {
+      const file = await pickOvrfImage();
+      if (file) {
+        setOvrfFile(file);
+        setRegistrationWarning('');
+      }
+    } catch (error: unknown) {
+      setRegistrationWarning(
+        getErrorMessage(error, 'Could not select the OVRF image.')
+      );
     }
   };
 
@@ -315,15 +380,22 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
           ? await pickStudentIdImage()
           : field === 'id_selfie'
             ? await snapSelfieWithId()
-            : await pickOvrfDocument();
+            : await pickOvrfImage();
       if (file) {
         setResubmissionFiles((current) => ({ ...current, [field]: file }));
+        setRegistrationWarning('');
       }
     } catch (error: unknown) {
-      Alert.alert(
-        'Document Error',
-        getErrorMessage(error, 'Could not select the document.')
-      );
+      if (field === 'ovrf_photo') {
+        setRegistrationWarning(
+          getErrorMessage(error, 'Could not select the OVRF image.')
+        );
+      } else {
+        Alert.alert(
+          'Document Error',
+          getErrorMessage(error, 'Could not select the document.')
+        );
+      }
     }
   };
 
@@ -458,30 +530,24 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
       setRegistrationStatus('Pending review');
       setStep(5);
     } catch (error: unknown) {
-      const message = getErrorMessage(error, 'Please check your OTP and try again.');
-      const isFileTooLarge = [
-        /\b413\b/i,
-        /payload too large|request entity too large/i,
-        /(?:file|upload|payload).{0,40}(?:too large|size.{0,15}(?:exceed|limit)|exceed.{0,20}size)/i,
-        /maximum.{0,20}(?:file )?size/i,
-      ].some((pattern) => pattern.test(message));
-      const isInvalidOtp = [
-        /(?:invalid|incorrect|wrong|expired).{0,20}(?:otp|verification code)/i,
-        /(?:otp|verification code).{0,20}(?:invalid|incorrect|wrong|expired|does not match)/i,
-        /(?:code|otp).{0,20}(?:does not match|doesn't match)/i,
-      ].some((pattern) => pattern.test(message));
+      const failure = getRegistrationFailure(error);
 
-      if (isFileTooLarge) {
+      if (failure.isFileTooLarge) {
         setRegistrationWarning(
-          'One or more files are too large. Choose smaller image or PDF files, then submit again.'
+          'One or more images are too large. Choose smaller images, then submit again.'
         );
         setStep(3);
-      } else if (isInvalidOtp) {
+      } else if (failure.isInvalidOtp) {
         setRegistrationWarning(
           'That verification code is incorrect or expired. Check the code in your email and try again.'
         );
+      } else if (failure.isInvalidImage) {
+        setRegistrationWarning(
+          'The server could not read one of the uploaded images. Please choose a clear JPG or PNG image for the OVRF and try again.'
+        );
+        setStep(3);
       } else {
-        Alert.alert('Registration Failed', message);
+        setRegistrationWarning(failure.message);
       }
     } finally {
       setIsSubmitting(false);
@@ -537,9 +603,11 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
         );
       }
     } catch (error: unknown) {
-      Alert.alert(
-        'Resubmission Failed',
-        getErrorMessage(error, 'Could not send your registration changes.')
+      const failure = getRegistrationFailure(error);
+      setRegistrationWarning(
+        failure.isInvalidImage
+          ? 'The server could not read the uploaded image. Please choose a clear JPG or PNG image and try again.'
+          : failure.message
       );
     } finally {
       setIsSubmitting(false);
@@ -551,6 +619,7 @@ export function useRegisterForm({ onBackToSignIn }: RegisterScreenProps) {
       await clearStoredRegistrationReturnToken();
       setReturnToken('');
       setRegistrationError('');
+      setRegistrationWarning('');
       setRegistrationStatus('');
       setResubmissionReasons([]);
       setResubmissionValues({});

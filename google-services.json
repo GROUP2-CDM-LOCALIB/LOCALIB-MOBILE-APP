@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "771982283407",
+    "project_id": "localib-cb109",
+    "storage_bucket": "localib-cb109.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:771982283407:android:7d7223e948c3ebe596d6fa",
+        "android_client_info": {
+          "package_name": "com.renceuentro.localib"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBnB_pUKoIhZ0Xj8hLhExUMJ6bvmWOJfak"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

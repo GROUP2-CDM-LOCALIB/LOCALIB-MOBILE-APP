@@ -1,6 +1,5 @@
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { SelectedFile } from '../../main/api';
 
@@ -73,22 +72,52 @@ export async function snapSelfieWithId(): Promise<SelectedFile | null> {
   };
 }
 
-// Pick OVRF image or PDF
-export async function pickOvrfDocument(): Promise<SelectedFile | null> {
-  const result = await DocumentPicker.getDocumentAsync({
-    type: ['image/*', 'application/pdf'],
-    copyToCacheDirectory: true,
+// Pick an OVRF image only; documents such as PDFs are not accepted.
+export async function pickOvrfImage(): Promise<SelectedFile | null> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    quality: 0.8,
   });
 
   if (result.canceled || !result.assets[0]) return null;
 
   const asset = result.assets[0];
-  const fileName = asset.name || 'ovrf_document.pdf';
+  const fileType = asset.mimeType?.toLowerCase();
+  if (fileType && !fileType.startsWith('image/')) {
+    throw new Error('Please choose an image file for the OVRF upload.');
+  }
+
+  const extension = asset.fileName
+    ?.match(/\.([a-z0-9]+)$/i)?.[1]
+    ?.toLowerCase();
+  if (
+    !fileType &&
+    extension &&
+    ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf'].includes(
+      extension
+    )
+  ) {
+    throw new Error('Please choose an image file for the OVRF upload.');
+  }
+
+  const inferredType =
+    extension === 'png'
+      ? 'image/png'
+      : extension === 'webp'
+        ? 'image/webp'
+        : extension === 'heic' || extension === 'heif'
+          ? `image/${extension}`
+          : extension === 'gif'
+            ? 'image/gif'
+            : 'image/jpeg';
+  const resolvedType = fileType || inferredType;
+  const fileName =
+    asset.fileName || `ovrf_image.${resolvedType.split('/')[1]}`;
   const safeUri = await ensureReadableFileUri(asset.uri, fileName);
 
   return {
     uri: safeUri,
     name: fileName,
-    type: asset.mimeType || 'application/pdf',
+    type: resolvedType,
   };
 }

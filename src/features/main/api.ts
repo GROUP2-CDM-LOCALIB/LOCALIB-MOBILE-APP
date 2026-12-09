@@ -1,4 +1,4 @@
-import { auth } from '../../lib/firebase';
+import { auth, getAppCheckToken } from '../../lib/firebase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BookReportPayload, ReadableBookItem } from './types/bookDetails';
 import type { PageBookmark, ReadingProgress } from './types/reading';
@@ -25,7 +25,6 @@ import type {
   SearchDiscoveryData,
 } from './types/search';
 import type { ActiveReadingItem } from './types/currentRead';
-
 export type { BookReportPayload, ReportCategory } from './types/bookDetails';
 
 const BASE_URL = 'https://localib-rest-api-2.onrender.com';
@@ -95,7 +94,7 @@ interface CacheEntry {
 }
 
 const memoryCache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 5 * 60 * 1000; // Keep cached data fresh for 5 minutes
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5minutes
 
 function getCached(key: string) {
   const entry = memoryCache.get(key);
@@ -1641,9 +1640,14 @@ export async function resubmitStudentRegistration(
 }
 
 export async function sendRegistrationOtp(email: string) {
+  const appCheckToken = await getAppCheckToken();
+
   const response = await fetch(`${BASE_URL}/app/otp/codes`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {}),
+    },
     body: JSON.stringify({
       contact: email,
       type: 'email',
@@ -1788,6 +1792,7 @@ export async function deleteAiConversationApi(conversationId: string) {
 // STUDENT REGISTRATION SUBMISSION
 // ==========================================
 export async function submitStudentRegistration(payload: RegistrationPayload) {
+  const appCheckToken = await getAppCheckToken();
   const formData = new FormData();
 
   formData.append('otp', payload.otp);
@@ -1811,6 +1816,7 @@ export async function submitStudentRegistration(payload: RegistrationPayload) {
 
   const response = await fetch(`${BASE_URL}/app/registrations/`, {
     method: 'POST',
+    headers: appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {},
     body: formData,
   });
 
