@@ -78,6 +78,16 @@ export function useReadingScreen(book: ReadableBookItem) {
         } catch (error) {
           console.error('Failed to record book read history:', error);
         }
+        try {
+          const progress = await getStoredReadingProgress(book.id);
+          await saveStoredReadingProgress(book.id, {
+            currentPage: progress?.currentPage || 1,
+            totalPages: progress?.totalPages ?? book.pageCount ?? null,
+            updatedAt: Date.now(),
+          });
+        } catch (error) {
+          console.error('Failed to update last-read time:', error);
+        }
       } catch {
         if (isMounted) setHasPdfLoadError(true);
       } finally {
@@ -89,7 +99,7 @@ export function useReadingScreen(book: ReadableBookItem) {
     return () => {
       isMounted = false;
     };
-  }, [book.id, book.pdfUrl, webKey]);
+  }, [book.id, book.pageCount, book.pdfUrl, webKey]);
 
   useEffect(() => {
     if (!isPdfReady || currentPage < 1) return;
